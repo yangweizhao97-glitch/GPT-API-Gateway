@@ -4,9 +4,12 @@ import {
   Activity,
   AlertTriangle,
   BadgeDollarSign,
+  BarChart3,
   BookOpen,
   Cable,
+  CalendarDays,
   CheckCircle2,
+  CheckSquare,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -28,6 +31,7 @@ import {
   RefreshCw,
   ServerCog,
   Shield,
+  Square,
   Sun,
   UserRound,
   Wallet,
@@ -408,7 +412,15 @@ function ApiKeys() {
   const [fullSecrets, setFullSecrets] = useState<Record<string, string>>({});
   const [configKey, setConfigKey] = useState<any>(null);
   const [editingKey, setEditingKey] = useState<any>(null);
+  const [detailKey, setDetailKey] = useState<any>(null);
+  const [projectFilter, setProjectFilter] = useState('all');
   const [createOpen, setCreateOpen] = useState(false);
+  const rows = (data ?? []).map((row: any) => ({ ...row, projectName: row.project?.name ?? row.projectName ?? '未分组' }));
+  const filteredRows = projectFilter === 'all'
+    ? rows
+    : projectFilter === 'none'
+      ? rows.filter((row: any) => !row.projectId)
+      : rows.filter((row: any) => row.projectId === projectFilter);
   async function createKey() {
     setCreateOpen(true);
   }
@@ -475,12 +487,26 @@ function ApiKeys() {
   return (
     <View title="API 密钥" action={<button className="btn btn-primary" onClick={createKey}><Plus size={16} />创建 Key</button>}>
       {secret && <SecretBox secret={secret} />}
+      <div className="panel mb-4 flex flex-wrap items-center gap-2 p-3">
+        <span className="text-sm font-semibold">项目筛选</span>
+        <button className={`btn ${projectFilter === 'all' ? 'btn-primary' : ''}`} onClick={() => setProjectFilter('all')}>全部 {rows.length}</button>
+        <button className={`btn ${projectFilter === 'none' ? 'btn-primary' : ''}`} onClick={() => setProjectFilter('none')}>未分组 {rows.filter((row: any) => !row.projectId).length}</button>
+        {(projects.data ?? []).map((project: any) => (
+          <button key={project.id} className={`btn ${projectFilter === project.id ? 'btn-primary' : ''}`} onClick={() => setProjectFilter(project.id)}>
+            {project.name} {rows.filter((row: any) => row.projectId === project.id).length}
+          </button>
+        ))}
+      </div>
       <DataTable
         title="密钥列表"
-        rows={(data ?? []).map((row: any) => ({ ...row, projectName: row.project?.name ?? row.projectName ?? '' }))}
+        rows={filteredRows}
         columns={['name', 'projectName', 'keyPreview', 'quotaLimit', 'quotaUsed', 'dailyLimit', 'expiresAt', 'lastUsedAt', 'status', 'createdAt']}
         renderAction={(row: any) => (
           <div className="key-actions">
+            <button className="key-action" onClick={() => setDetailKey(row)} title="详情">
+              <BarChart3 size={15} />
+              <span>详情</span>
+            </button>
             <button className="key-action" onClick={() => setConfigKey({ ...row, keyPreview: fullSecrets[row.id] ?? row.keyPreview, hasFullSecret: Boolean(fullSecrets[row.id] || row.hasFullSecret) })} title="使用密钥">
               <Terminal size={15} />
               <span>使用密钥</span>
@@ -507,6 +533,7 @@ function ApiKeys() {
       {createOpen && <CreateApiKeyDialog projects={projects.data ?? []} onClose={() => setCreateOpen(false)} onCreate={submitCreateKey} />}
       {configKey && <KeyConfigDialog apiKey={configKey} onClose={() => setConfigKey(null)} />}
       {editingKey && <EditApiKeyDialog apiKey={editingKey} onClose={() => setEditingKey(null)} onSave={submitEditKey} />}
+      {detailKey && <ApiKeyDetailDrawer apiKey={detailKey} onClose={() => setDetailKey(null)} />}
     </View>
   );
 }
@@ -619,6 +646,52 @@ function EditApiKeyDialog({ apiKey, onClose, onSave }: { apiKey: any; onClose: (
           <button className="btn btn-primary" type="submit">保存</button>
         </div>
       </form>
+    </div>
+  );
+}
+
+function ApiKeyDetailDrawer({ apiKey, onClose }: { apiKey: any; onClose: () => void }) {
+  const [from, setFrom] = useState(defaultDateInput(-7));
+  const [to, setTo] = useState(defaultDateInput(1));
+  const path = `/api/usage-logs?take=500&apiKeyId=${encodeURIComponent(apiKey.id)}${from ? `&from=${encodeURIComponent(from)}` : ''}${to ? `&to=${encodeURIComponent(to)}` : ''}`;
+  const usage = useLoad(path);
+  const rows = usage.data ?? [];
+  const totalTokens = rows.reduce((sum: number, row: any) => sum + Number(row.totalTokens ?? 0), 0);
+  const totalAmount = rows.reduce((sum: number, row: any) => sum + Number(row.amount ?? 0), 0);
+  const failed = rows.filter((row: any) => row.status !== 'SUCCESS').length;
+  return (
+    <div className="dialog-backdrop fixed inset-0 z-50 bg-black/40">
+      <div className="dialog-panel ml-auto h-full w-full max-w-6xl overflow-y-auto bg-[var(--bg)] p-5 shadow-[var(--shadow)]">
+        <div className="mb-4 flex items-center justify-between">
+          <div>
+            <div className="flex items-center gap-2 text-lg font-bold">
+              {apiKey.name}
+              <GroupBadge label={apiKey.projectName || '未分组'} />
+            </div>
+            <div className="mt-1 text-sm muted">{apiKey.keyPreview} / {apiKey.status}</div>
+          </div>
+          <button className="btn" onClick={onClose}>关闭</button>
+        </div>
+        <div className="grid grid-cols-4 gap-3">
+          <Metric label="请求数" value={rows.length} />
+          <Metric label="Token" value={totalTokens} />
+          <Metric label="消费" value={money(totalAmount)} />
+          <Metric label="异常请求" value={failed} />
+        </div>
+        <div className="panel mt-4 grid gap-3 p-3 md:grid-cols-[1fr_1fr_auto]">
+          <label className="text-sm">
+            <CalendarDays className="mr-2 inline" size={15} />开始时间
+            <input className="input mt-1" type="datetime-local" value={from} onChange={(event) => setFrom(event.target.value)} />
+          </label>
+          <label className="text-sm">
+            <CalendarDays className="mr-2 inline" size={15} />结束时间
+            <input className="input mt-1" type="datetime-local" value={to} onChange={(event) => setTo(event.target.value)} />
+          </label>
+          <button className="btn self-end" onClick={usage.reload}>刷新</button>
+        </div>
+        <UsageTrend rows={rows} />
+        <DataTable title="该 Key 使用明细" rows={rows} columns={['modelName', 'inputTokens', 'outputTokens', 'totalTokens', 'amount', 'status', 'createdAt']} />
+      </div>
     </div>
   );
 }
@@ -1009,12 +1082,63 @@ function InfoTile({ title, value }: { title: string; value: any }) {
   );
 }
 
+function GroupBadge({ label }: { label: string }) {
+  return (
+    <span className="group-badge">
+      {label}
+    </span>
+  );
+}
+
+function UsageTrend({ rows, title = 'Token 使用趋势' }: { rows: any[]; title?: string }) {
+  const buckets = useMemo(() => {
+    const map = new Map<string, { label: string; tokens: number; requests: number; amount: number }>();
+    for (let index = 6; index >= 0; index -= 1) {
+      const date = new Date();
+      date.setDate(date.getDate() - index);
+      const key = date.toISOString().slice(0, 10);
+      map.set(key, { label: key.slice(5), tokens: 0, requests: 0, amount: 0 });
+    }
+    for (const row of rows ?? []) {
+      const key = String(row.createdAt ?? '').slice(0, 10);
+      if (!map.has(key)) continue;
+      const bucket = map.get(key)!;
+      bucket.tokens += Number(row.totalTokens ?? 0);
+      bucket.requests += 1;
+      bucket.amount += Number(row.amount ?? 0);
+    }
+    return Array.from(map.values());
+  }, [rows]);
+  const maxTokens = Math.max(1, ...buckets.map((item) => item.tokens));
+  return (
+    <div className="panel mt-4 p-4">
+      <div className="mb-3 flex items-center justify-between">
+        <div className="font-bold">{title}</div>
+        <div className="text-xs muted">近 7 天</div>
+      </div>
+      <div className="trend-grid">
+        {buckets.map((bucket) => (
+          <div className="trend-column" key={bucket.label}>
+            <div className="trend-bar-wrap">
+              <div className="trend-bar" style={{ height: `${Math.max(6, (bucket.tokens / maxTokens) * 100)}%` }} />
+            </div>
+            <div className="mt-2 text-xs muted">{bucket.label}</div>
+            <div className="text-xs">{bucket.tokens}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function Admin({ section }: { section: string }) {
   const dashboard = useLoad('/api/admin/dashboard');
   const models = useLoad('/api/admin/models');
   const channels = useLoad('/api/admin/channels');
   const upstreamKeys = useLoad('/api/admin/upstream-keys');
+  const upstreamHealth = useLoad('/api/admin/upstream-keys/health');
   const [upstreamFilter, setUpstreamFilter] = useState('all');
+  const [selectedUpstreamIds, setSelectedUpstreamIds] = useState<string[]>([]);
   const [userSearch, setUserSearch] = useState('');
   const users = useLoad(`/api/admin/users${userSearch.trim() ? `?q=${encodeURIComponent(userSearch.trim())}` : ''}`);
   const apiKeys = useLoad('/api/admin/api-keys');
@@ -1099,7 +1223,41 @@ function Admin({ section }: { section: string }) {
     apiKeys.reload();
     userDetail.reload();
   }
-  const reloadAll = () => [dashboard.reload(), models.reload(), channels.reload(), upstreamKeys.reload(), users.reload(), apiKeys.reload(), adminUsage.reload(), auditLogs.reload(), runtimeConfig.reload()];
+  async function bulkUpstream(action: string) {
+    const actionLabels: Record<string, string> = {
+      test: '批量测试',
+      enable: '批量启用',
+      disable: '批量禁用',
+      reset: '批量重置失效状态',
+      clearError: '批量清除错误',
+      delete: '批量删除',
+    };
+    const confirmed = await confirmAction({
+      title: `${actionLabels[action]}？`,
+      description: `将对 ${selectedUpstreamIds.length} 个上游 Key 执行操作。`,
+      confirmText: '执行',
+      danger: ['disable', 'delete'].includes(action),
+    });
+    if (!confirmed) return;
+    const result = await api('/api/admin/upstream-keys/bulk', {
+      method: 'POST',
+      body: JSON.stringify({ action, ids: selectedUpstreamIds }),
+    });
+    showToast(actionLabels[action] ?? '批量操作完成', 'success', `已处理 ${result.count ?? selectedUpstreamIds.length} 个 Key。`);
+    setSelectedUpstreamIds([]);
+    upstreamKeys.reload();
+    upstreamHealth.reload();
+    dashboard.reload();
+  }
+  function toggleUpstreamSelection(id: string) {
+    setSelectedUpstreamIds((ids) => ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id]);
+  }
+  function setFilteredUpstreamSelection() {
+    const ids = filteredUpstreamRows.map((row: any) => row.id);
+    const allSelected = ids.every((id: string) => selectedUpstreamIds.includes(id));
+    setSelectedUpstreamIds(allSelected ? selectedUpstreamIds.filter((id) => !ids.includes(id)) : Array.from(new Set([...selectedUpstreamIds, ...ids])));
+  }
+  const reloadAll = () => [dashboard.reload(), models.reload(), channels.reload(), upstreamKeys.reload(), upstreamHealth.reload(), users.reload(), apiKeys.reload(), adminUsage.reload(), auditLogs.reload(), runtimeConfig.reload()];
   const titles: Record<string, string> = {
     overview: '系统总览',
     users: '用户管理',
@@ -1121,6 +1279,10 @@ function Admin({ section }: { section: string }) {
     used: upstreamRows.filter((row: any) => row.poolStatusKey === 'used').length,
     invalid: upstreamRows.filter((row: any) => row.poolStatusKey === 'invalid').length,
   };
+  const todayTotal = Number(dashboard.data?.todayUsage?._count ?? 0);
+  const todayFailed = Number(dashboard.data?.todayFailed ?? 0);
+  const failureRate = todayTotal ? `${((todayFailed / todayTotal) * 100).toFixed(1)}%` : '0.0%';
+  const cooldownCount = upstreamRows.filter((row: any) => row.status === 'COOLDOWN').length;
   return (
     <View title={titles[section] ?? '管理后台'} onReload={reloadAll}>
       {section === 'overview' && (
@@ -1128,12 +1290,23 @@ function Admin({ section }: { section: string }) {
           <div className="grid grid-cols-4 gap-3">
             <Metric label="用户数" value={dashboard.data?.users ?? 0} />
             <Metric label="API Key" value={dashboard.data?.apiKeys ?? 0} />
-            <Metric label="总请求" value={dashboard.data?.usage?._count ?? 0} />
-            <Metric label="收入" value={money(dashboard.data?.usage?._sum?.amount)} />
+            <Metric label="今日请求" value={todayTotal} />
+            <Metric label="今日失败率" value={failureRate} />
             <Metric label="上游可用 Key" value={upstreamCounts.ACTIVE ?? 0} />
-            <Metric label="上游异常 Key" value={(upstreamCounts.ERROR ?? 0) + (upstreamCounts.EXHAUSTED ?? 0)} />
-            <Metric label="测试充值" value={runtimeConfig.data?.enableTestRecharge ? '开启' : '关闭'} />
-            <Metric label="测试充值上限" value={money(runtimeConfig.data?.testRechargeMax)} />
+            <Metric label="冷却 Key" value={cooldownCount} />
+            <Metric label="今日消耗" value={money(dashboard.data?.todayUsage?._sum?.amount)} />
+            <Metric label="今日充值" value={money(dashboard.data?.todayRecharge?._sum?.amount)} />
+          </div>
+          <div className="mt-4 grid gap-4 lg:grid-cols-2">
+            <UsageTrend rows={adminUsage.data ?? []} title="近期请求趋势" />
+            <div className="panel p-4">
+              <div className="mb-3 font-bold">运营状态</div>
+              <div className="grid gap-2 text-sm">
+                <InfoTile title="总收入" value={money(dashboard.data?.usage?._sum?.amount)} />
+                <InfoTile title="总成本" value={money(dashboard.data?.usage?._sum?.cost)} />
+                <InfoTile title="异常上游 Key" value={(upstreamCounts.ERROR ?? 0) + (upstreamCounts.EXHAUSTED ?? 0)} />
+              </div>
+            </div>
           </div>
           <DataTable title="最近错误请求" rows={dashboard.data?.recentErrors ?? []} columns={['requestType', 'modelName', 'status', 'statusCode', 'errorMessage', 'createdAt']} />
         </>
@@ -1202,12 +1375,34 @@ function Admin({ section }: { section: string }) {
             ))}
             <span className="ml-auto text-sm muted">当前筛选结果：{filteredUpstreamRows.length} 个 Key</span>
           </div>
+          <div className="panel mt-4 flex flex-wrap items-center gap-2 p-3">
+            <button className="btn" onClick={setFilteredUpstreamSelection}>
+              {filteredUpstreamRows.length > 0 && filteredUpstreamRows.every((row: any) => selectedUpstreamIds.includes(row.id)) ? <CheckSquare size={16} /> : <Square size={16} />}
+              选择当前筛选
+            </button>
+            <span className="text-sm muted">多选后显示批量操作</span>
+          </div>
+          {selectedUpstreamIds.length > 0 && (
+            <div className="bulk-bar">
+              <div className="font-semibold">已选择 {selectedUpstreamIds.length} 个上游 Key</div>
+              <button className="btn" onClick={() => bulkUpstream('test')}>批量测试</button>
+              <button className="btn" onClick={() => bulkUpstream('enable')}>批量启用</button>
+              <button className="btn" onClick={() => bulkUpstream('disable')}>批量禁用</button>
+              <button className="btn" onClick={() => bulkUpstream('reset')}>重置失效</button>
+              <button className="btn" onClick={() => bulkUpstream('clearError')}>清除错误</button>
+              <button className="btn btn-danger" onClick={() => bulkUpstream('delete')}>批量删除</button>
+              <button className="btn" onClick={() => setSelectedUpstreamIds([])}>取消选择</button>
+            </div>
+          )}
           <DataTable
             title="上游 Key 池"
             rows={filteredUpstreamRows}
             columns={['name', 'keyPreview', 'poolStatus', 'dailyTokenLimit', 'dailyTokenUsed', 'failCount', 'lastUsedAt', 'cooldownUntil']}
             renderAction={(row: any) => (
               <div className="flex gap-2">
+                <button className="btn" onClick={() => toggleUpstreamSelection(row.id)}>
+                  {selectedUpstreamIds.includes(row.id) ? <CheckSquare size={15} /> : <Square size={15} />}
+                </button>
                 <button className="btn" onClick={() => testUpstreamKey(row.id)}>测试</button>
                 <button className="btn" onClick={() => editUpstreamKey(row)}><Pencil size={15} />编辑</button>
                 {row.status === 'ACTIVE' ? (
@@ -1218,6 +1413,22 @@ function Admin({ section }: { section: string }) {
                 <button className="btn" onClick={() => deleteUpstreamKey(row.id)}><Trash2 size={15} />删除</button>
               </div>
             )}
+          />
+          <DataTable
+            title="上游健康监控（近 24 小时）"
+            rows={(upstreamHealth.data ?? []).map((row: any) => ({
+              keyName: row.name,
+              preview: row.keyPreview,
+              channel: row.channel?.name,
+              state: formatStatus(row.status),
+              requests: row.requests24h,
+              failures: row.failures24h,
+              failureRate: `${(Number(row.failureRate24h ?? 0) * 100).toFixed(1)}%`,
+              avgLatency: row.avgLatencyMs ? `${row.avgLatencyMs}ms` : '',
+              recentError: row.lastError,
+              lastUsed: row.lastUsedAt,
+            }))}
+            columns={['keyName', 'preview', 'channel', 'state', 'requests', 'failures', 'failureRate', 'avgLatency', 'recentError', 'lastUsed']}
           />
         </>
       )}
@@ -1628,11 +1839,33 @@ function money(value: any) {
   return `¥${number.toFixed(2)}`;
 }
 
+function defaultDateInput(offsetDays: number) {
+  const date = new Date();
+  date.setDate(date.getDate() + offsetDays);
+  date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
+  return date.toISOString().slice(0, 16);
+}
+
 function upstreamKeyPoolStatus(row: any) {
   if (row.status === 'DISABLED') return { key: 'disabled', label: '禁用' };
   if (['EXHAUSTED', 'ERROR', 'COOLDOWN'].includes(row.status)) return { key: 'invalid', label: '已失效' };
   if (row.status === 'ACTIVE' && row.lastUsedAt) return { key: 'used', label: '已用' };
   return { key: 'standby', label: '待用' };
+}
+
+function formatStatus(status: string) {
+  const map: Record<string, string> = {
+    ACTIVE: '可用',
+    DISABLED: '禁用',
+    DELETED: '已删除',
+    EXHAUSTED: '额度失效',
+    ERROR: '错误',
+    COOLDOWN: '冷却中',
+    SUCCESS: '成功',
+    FAILED: '失败',
+    PARTIAL: '中断',
+  };
+  return map[status] ?? status;
 }
 
 function format(value: any) {

@@ -22,7 +22,7 @@ export class AdminController {
   @Get('dashboard')
   async dashboard() {
     const since = startOfToday();
-    const [users, apiKeys, upstreamKeyStats, usage, todayUsage, modelStats, channelStats, recentErrors] = await Promise.all([
+    const [users, apiKeys, upstreamKeyStats, usage, todayUsage, todaySuccess, todayFailed, todayRecharge, modelStats, channelStats, recentErrors] = await Promise.all([
       this.prisma.user.count(),
       this.prisma.apiKey.count(),
       this.prisma.upstreamKey.groupBy({
@@ -34,6 +34,13 @@ export class AdminController {
       this.prisma.usageLog.aggregate({
         where: { createdAt: { gte: since } },
         _sum: { amount: true, cost: true, totalTokens: true },
+        _count: true,
+      }),
+      this.prisma.usageLog.count({ where: { createdAt: { gte: since }, status: 'SUCCESS' } }),
+      this.prisma.usageLog.count({ where: { createdAt: { gte: since }, status: { not: 'SUCCESS' } } }),
+      this.prisma.walletTransaction.aggregate({
+        where: { createdAt: { gte: since }, amount: { gt: 0 } },
+        _sum: { amount: true },
         _count: true,
       }),
       this.prisma.usageLog.groupBy({
@@ -56,7 +63,7 @@ export class AdminController {
         take: 10,
       }),
     ]);
-    return { users, apiKeys, upstreamKeyStats, usage, todayUsage, modelStats, channelStats, recentErrors };
+    return { users, apiKeys, upstreamKeyStats, usage, todayUsage, todaySuccess, todayFailed, todayRecharge, modelStats, channelStats, recentErrors };
   }
 
   @Get('users')
@@ -160,8 +167,10 @@ export class AdminController {
     return this.prisma.usageLog.findMany({
       where: {
         userId: id,
+        apiKeyId: query.apiKeyId || undefined,
         modelName: query.model || undefined,
         status: query.status || undefined,
+        createdAt: dateRange(query.from, query.to),
       },
       orderBy: { createdAt: 'desc' },
       take: Math.min(Number(query.take ?? 100), 500),
@@ -373,6 +382,9 @@ export class AdminController {
         modelName: query.model || undefined,
         status: query.status || undefined,
         userId: query.userId || undefined,
+        apiKeyId: query.apiKeyId || undefined,
+        upstreamKeyId: query.upstreamKeyId || undefined,
+        createdAt: dateRange(query.from, query.to),
       },
       orderBy: { createdAt: 'desc' },
       take: Math.min(Number(query.take ?? 200), 1000),
@@ -382,6 +394,87 @@ export class AdminController {
   @Get('upstream-keys')
   upstreamKeyList(@Query('channelId') channelId?: string) {
     return this.upstreamKeys.list(channelId);
+  }
+
+  @Get('upstream-keys/health')
+  async upstreamKeyHealth() {
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const [keys, usage] = await Promise.all([
+      this.prisma.upstreamKey.findMany({
+        where: { status: { not: 'DELETED' } },
+        select: {
+          id: true,
+          name: true,
+          keyPreview: true,
+          status: true,
+          failCount: true,
+          lastError: true,
+          lastUsedAt: true,
+          cooldownUntil: true,
+          channel: { select: { id: true, name: true, enabled: true } },
+        },
+        orderBy: [{ status: 'asc' }, { updatedAt: 'desc' }],
+      }),
+      this.prisma.usageLog.groupBy({
+        by: ['upstreamKeyId', 'status'],
+        where: { upstreamKeyId: { not: null }, createdAt: { gte: since } },
+        _count: true,
+        _avg: { latencyMs: true },
+      }),
+    ]);
+    return keys.map((key) => {
+      const rows = usage.filter((item) => item.upstreamKeyId === key.id);
+      const requests24h = rows.reduce((sum, item) => sum + item._count, 0);
+      const failures24h = rows.filter((item) => item.status !== 'SUCCESS').reduce((sum, item) => sum + item._count, 0);
+      const latencyRows = rows.filter((item) => item._avg.latencyMs !== null);
+      const avgLatencyMs = latencyRows.length
+        ? Math.round(latencyRows.reduce((sum, item) => sum + Number(item._avg.latencyMs ?? 0), 0) / latencyRows.length)
+        : null;
+      return {
+        ...key,
+        requests24h,
+        failures24h,
+        failureRate24h: requests24h ? Number((failures24h / requests24h).toFixed(4)) : 0,
+        avgLatencyMs,
+      };
+    });
+  }
+
+  @Post('upstream-keys/bulk')
+  async bulkUpstreamKeys(@Req() req: any, @Body() body: any) {
+    const ids = Array.isArray(body.ids) ? body.ids.filter(Boolean) : [];
+    const action = body.action;
+    if (!ids.length) throw new BadRequestException('ids is required');
+    if (!['test', 'enable', 'disable', 'reset', 'clearError', 'delete'].includes(action)) {
+      throw new BadRequestException('Unsupported bulk action');
+    }
+    if (action === 'test') {
+      const results: any[] = [];
+      for (const id of ids) results.push({ id, result: await this.upstreamKeys.test(req.user.id, id) });
+      await this.audit(req.user.id, 'upstream_key.bulk.test', 'upstream-keys', { ids, count: ids.length });
+      return { ok: true, action, count: ids.length, results };
+    }
+    if (action === 'enable' || action === 'disable' || action === 'delete') {
+      const status = action === 'enable' ? 'ACTIVE' : action === 'disable' ? 'DISABLED' : 'DELETED';
+      const results: any[] = [];
+      for (const id of ids) results.push(await this.upstreamKeys.setStatus(req.user.id, id, status));
+      await this.audit(req.user.id, `upstream_key.bulk.${action}`, 'upstream-keys', { ids, count: ids.length });
+      return { ok: true, action, count: results.length };
+    }
+    if (action === 'reset') {
+      const result = await this.prisma.upstreamKey.updateMany({
+        where: { id: { in: ids }, status: { not: 'DELETED' } },
+        data: { status: 'ACTIVE', failCount: 0, lastError: null, cooldownUntil: null },
+      });
+      await this.audit(req.user.id, 'upstream_key.bulk.reset', 'upstream-keys', { ids, count: result.count });
+      return { ok: true, action, count: result.count };
+    }
+    const result = await this.prisma.upstreamKey.updateMany({
+      where: { id: { in: ids }, status: { not: 'DELETED' } },
+      data: { failCount: 0, lastError: null, cooldownUntil: null },
+    });
+    await this.audit(req.user.id, 'upstream_key.bulk.clear_error', 'upstream-keys', { ids, count: result.count });
+    return { ok: true, action, count: result.count };
   }
 
   @Post('upstream-keys')
@@ -494,6 +587,14 @@ function startOfToday() {
   const date = new Date();
   date.setHours(0, 0, 0, 0);
   return date;
+}
+
+function dateRange(from?: string, to?: string) {
+  if (!from && !to) return undefined;
+  return {
+    gte: from ? new Date(from) : undefined,
+    lte: to ? new Date(to) : undefined,
+  };
 }
 
 const adminApiKeySelect = {

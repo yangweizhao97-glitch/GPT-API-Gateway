@@ -188,8 +188,10 @@ export class UserController {
     return this.prisma.usageLog.findMany({
       where: {
         userId: req.user.id,
+        apiKeyId: query.apiKeyId || undefined,
         modelName: query.model || undefined,
         status: query.status || undefined,
+        createdAt: dateRange(query.from, query.to),
       },
       orderBy: { createdAt: 'desc' },
       take: Math.min(Number(query.take ?? 100), 500),
@@ -225,4 +227,12 @@ function startOfToday() {
   const date = new Date();
   date.setHours(0, 0, 0, 0);
   return date;
+}
+
+function dateRange(from?: string, to?: string) {
+  if (!from && !to) return undefined;
+  return {
+    gte: from ? new Date(from) : undefined,
+    lte: to ? new Date(to) : undefined,
+  };
 }
