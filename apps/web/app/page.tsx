@@ -418,6 +418,7 @@ function ApiKeys() {
     setFullSecrets((value) => ({ ...value, [key.id]: key.secret }));
     setConfigKey({ ...key, keyPreview: key.secret, hasFullSecret: true });
     setCreateOpen(false);
+    showToast('API Key 已创建', 'success', '完整 Key 只会显示一次，请及时保存或导入客户端。');
     reload();
     projects.reload();
   }
@@ -426,6 +427,7 @@ function ApiKeys() {
     setSecret(key.secret);
     setFullSecrets((value) => ({ ...value, [key.id]: key.secret }));
     setConfigKey({ ...key, keyPreview: key.secret, hasFullSecret: true });
+    showToast('API Key 已重新生成', 'success');
     reload();
   }
   async function importToCcs(row: any) {
@@ -442,6 +444,7 @@ function ApiKeys() {
   async function toggleKey(row: any) {
     const nextStatus = row.status === 'ACTIVE' ? 'DISABLED' : 'ACTIVE';
     await api(`/api/api-keys/${row.id}`, { method: 'PATCH', body: JSON.stringify({ status: nextStatus }) });
+    showToast(nextStatus === 'ACTIVE' ? 'API Key 已启用' : 'API Key 已禁用', 'success');
     reload();
   }
   async function editKey(row: any) {
@@ -730,7 +733,7 @@ Responses Endpoint: /v1/responses`}
           </div>
         </div>
         <div className="flex justify-end border-t border-[#e5e7eb] px-6 py-4">
-          <button className="rounded-lg border border-[#e5e7eb] bg-white px-5 py-2 text-[#111827] shadow-sm" onClick={onClose}>关闭</button>
+          <button className="btn" onClick={onClose}>关闭</button>
         </div>
       </div>
     </div>
@@ -742,7 +745,7 @@ function ClientConfigCard({ title, text }: { title: string; text: string }) {
     <div className="rounded-lg border border-[#d1d5db] bg-[#f8fafc] p-4">
       <div className="mb-2 flex items-center justify-between gap-3">
         <div className="font-bold">{title}</div>
-        <button className="rounded-md border border-[#d1d5db] bg-white px-3 py-1 text-xs" onClick={() => navigator.clipboard.writeText(text)}>复制</button>
+        <button className="btn min-h-8 px-3 text-xs" onClick={() => navigator.clipboard.writeText(text).then(() => showToast('配置已复制', 'success'))}>复制</button>
       </div>
       <pre className="whitespace-pre-wrap rounded-md bg-white p-3 text-xs leading-5 text-[#111827]">{text}</pre>
     </div>
@@ -754,7 +757,7 @@ function CodeBlock({ path, text }: { path: string; text: string }) {
     <div className="overflow-hidden rounded-lg bg-[#111827] text-white">
       <div className="flex items-center justify-between bg-[#1f2937] px-4 py-2 text-xs text-[#cbd5e1]">
         <span>{path}</span>
-        <button className="rounded-md bg-[#374151] px-3 py-1 text-xs text-white" onClick={() => navigator.clipboard.writeText(text)}>
+        <button className="rounded-md bg-[#374151] px-3 py-1 text-xs text-white" onClick={() => navigator.clipboard.writeText(text).then(() => showToast('配置片段已复制', 'success'))}>
           复制
         </button>
       </div>
@@ -1022,63 +1025,77 @@ function Admin({ section }: { section: string }) {
   const auditLogs = useLoad(auditPath);
   const runtimeConfig = useLoad('/api/admin/runtime-config');
   const [selectedUserId, setSelectedUserId] = useState('');
+  const [editingUpstreamKey, setEditingUpstreamKey] = useState<any>(null);
   const userDetail = useLoad(selectedUserId ? `/api/admin/users/${selectedUserId}` : '');
   const upstreamCounts = Object.fromEntries((dashboard.data?.upstreamKeyStats ?? []).map((item: any) => [item.status, item._count]));
   async function disableModel(id: string) {
-    if (!window.confirm('确定下线该模型？')) return;
+    const confirmed = await confirmAction({ title: '下线模型？', description: '下线后用户将不能再选择该模型。', confirmText: '下线', danger: true });
+    if (!confirmed) return;
     await api(`/api/admin/models/${id}`, { method: 'DELETE' });
+    showToast('模型已下线', 'success');
     models.reload();
     dashboard.reload();
   }
   async function disableChannel(id: string) {
-    if (!window.confirm('确定禁用该渠道？')) return;
+    const confirmed = await confirmAction({ title: '禁用渠道？', description: '禁用后绑定该渠道的模型请求可能不可用。', confirmText: '禁用', danger: true });
+    if (!confirmed) return;
     await api(`/api/admin/channels/${id}`, { method: 'DELETE' });
+    showToast('渠道已禁用', 'success');
     channels.reload();
     dashboard.reload();
   }
   async function testChannel(id: string) {
     const result = await api(`/api/admin/channels/${id}/test`, { method: 'POST' });
-    window.alert(`状态: ${result.ok ? '可用' : '失败'}\nHTTP: ${result.status}\n耗时: ${result.latencyMs}ms\n${result.statusText ?? ''}`);
+    showToast(result.ok ? '渠道可用' : '渠道测试失败', result.ok ? 'success' : 'error', `HTTP ${result.status}，耗时 ${result.latencyMs}ms。${result.statusText ?? ''}`);
   }
   async function testUpstreamKey(id: string) {
     const result = await api(`/api/admin/upstream-keys/${id}/test`, { method: 'POST' });
-    window.alert(`状态: ${result.ok ? '可用' : '失败'}\nHTTP: ${result.status}\n耗时: ${result.latencyMs}ms\n${result.statusText ?? ''}`);
+    showToast(result.ok ? '上游 Key 可用' : '上游 Key 测试失败', result.ok ? 'success' : 'error', `HTTP ${result.status}，耗时 ${result.latencyMs}ms。${result.statusText ?? ''}`);
     upstreamKeys.reload();
   }
   async function disableUpstreamKey(id: string) {
-    if (!window.confirm('确定禁用该上游 Key？')) return;
+    const confirmed = await confirmAction({ title: '禁用上游 Key？', description: '禁用后调度器不会再选择这个上游 Key。', confirmText: '禁用', danger: true });
+    if (!confirmed) return;
     await api(`/api/admin/upstream-keys/${id}/disable`, { method: 'POST' });
+    showToast('上游 Key 已禁用', 'success');
     upstreamKeys.reload();
     dashboard.reload();
   }
   async function enableUpstreamKey(id: string) {
     await api(`/api/admin/upstream-keys/${id}/enable`, { method: 'POST' });
+    showToast('上游 Key 已启用', 'success');
     upstreamKeys.reload();
     dashboard.reload();
   }
   async function deleteUpstreamKey(id: string) {
-    if (!window.confirm('确定软删除该上游 Key？')) return;
+    const confirmed = await confirmAction({ title: '删除上游 Key？', description: '这里是软删除，不会在前端显示完整 Key。', confirmText: '删除', danger: true });
+    if (!confirmed) return;
     await api(`/api/admin/upstream-keys/${id}`, { method: 'DELETE' });
+    showToast('上游 Key 已删除', 'success');
     upstreamKeys.reload();
     dashboard.reload();
   }
   async function editUpstreamKey(row: any) {
-    const name = window.prompt('Key 名称', row.name ?? '');
-    if (name === null) return;
-    const dailyTokenLimit = window.prompt('每日 token 上限，留空表示不限', row.dailyTokenLimit ? String(row.dailyTokenLimit) : '');
-    if (dailyTokenLimit === null) return;
-    await api(`/api/admin/upstream-keys/${row.id}`, { method: 'PATCH', body: JSON.stringify({ name, dailyTokenLimit }) });
+    setEditingUpstreamKey(row);
+  }
+  async function submitEditUpstreamKey(values: { name: string; dailyTokenLimit: string }) {
+    if (!editingUpstreamKey) return;
+    await api(`/api/admin/upstream-keys/${editingUpstreamKey.id}`, { method: 'PATCH', body: JSON.stringify(values) });
+    setEditingUpstreamKey(null);
+    showToast('上游 Key 已更新', 'success');
     upstreamKeys.reload();
   }
   async function toggleUser(row: any) {
     const status = row.status === 'ACTIVE' ? 'DISABLED' : 'ACTIVE';
     await api(`/api/admin/users/${row.id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) });
+    showToast(status === 'ACTIVE' ? '用户已启用' : '用户已禁用', 'success');
     users.reload();
     if (selectedUserId === row.id) userDetail.reload();
   }
   async function toggleAdminApiKey(row: any) {
     const status = row.status === 'ACTIVE' ? 'DISABLED' : 'ACTIVE';
     await api(`/api/admin/api-keys/${row.id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) });
+    showToast(status === 'ACTIVE' ? '用户 API Key 已启用' : '用户 API Key 已禁用', 'success');
     apiKeys.reload();
     userDetail.reload();
   }
@@ -1258,7 +1275,44 @@ function Admin({ section }: { section: string }) {
           <Metric label="管理模式" value="独立后台" />
         </div>
       )}
+      {editingUpstreamKey && <EditUpstreamKeyDialog upstreamKey={editingUpstreamKey} onClose={() => setEditingUpstreamKey(null)} onSave={submitEditUpstreamKey} />}
     </View>
+  );
+}
+
+function EditUpstreamKeyDialog({ upstreamKey, onClose, onSave }: { upstreamKey: any; onClose: () => void; onSave: (values: { name: string; dailyTokenLimit: string }) => void }) {
+  const [name, setName] = useState(upstreamKey.name ?? '');
+  const [dailyTokenLimit, setDailyTokenLimit] = useState(upstreamKey.dailyTokenLimit ? String(upstreamKey.dailyTokenLimit) : '');
+  return (
+    <div className="dialog-backdrop fixed inset-0 z-50 grid place-items-center bg-black/45 p-4">
+      <form
+        className="dialog-panel w-full max-w-md overflow-hidden rounded-lg bg-[var(--panel)] text-[var(--text)] shadow-[var(--shadow)]"
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSave({ name: name.trim(), dailyTokenLimit: dailyTokenLimit.trim() });
+        }}
+      >
+        <div className="flex items-center justify-between border-b px-6 py-5" style={{ borderColor: 'var(--line)' }}>
+          <h2 className="text-xl font-bold">编辑上游 Key</h2>
+          <button type="button" className="icon-close" onClick={onClose}><X size={18} /></button>
+        </div>
+        <div className="grid gap-4 px-6 py-5">
+          <label className="block text-sm">
+            名称
+            <input className="input mt-2" value={name} onChange={(event) => setName(event.target.value)} autoFocus required />
+          </label>
+          <label className="block text-sm">
+            每日 token 上限
+            <input className="input mt-2" inputMode="numeric" placeholder="留空表示不限" value={dailyTokenLimit} onChange={(event) => setDailyTokenLimit(event.target.value)} />
+          </label>
+          <p className="text-xs muted">仅用于本地测试和调度保护，不会读取 OpenAI 官方余额。</p>
+        </div>
+        <div className="flex justify-end gap-3 border-t px-6 py-4" style={{ borderColor: 'var(--line)' }}>
+          <button className="btn" type="button" onClick={onClose}>取消</button>
+          <button className="btn btn-primary" type="submit">保存</button>
+        </div>
+      </form>
+    </div>
   );
 }
 
@@ -1424,9 +1478,50 @@ function View({ title, children, action, onReload }: any) {
 }
 
 function DataTable({ title, rows, columns, renderAction }: any) {
+  const safeRows = rows ?? [];
+  const [query, setQuery] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(() => {
+    if (typeof window === 'undefined') return 10;
+    const stored = Number(window.localStorage.getItem('gateway_table_page_size') ?? 10);
+    return [10, 20, 50].includes(stored) ? stored : 10;
+  });
+  const filteredRows = useMemo(() => {
+    const keyword = query.trim().toLowerCase();
+    if (!keyword) return safeRows;
+    return safeRows.filter((row: any) =>
+      columns.some((column: string) => String(format(row[column])).toLowerCase().includes(keyword))
+    );
+  }, [safeRows, columns, query]);
+  const totalPages = Math.max(1, Math.ceil(filteredRows.length / pageSize));
+  const visibleRows = filteredRows.slice((page - 1) * pageSize, page * pageSize);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') window.localStorage.setItem('gateway_table_page_size', String(pageSize));
+    setPage(1);
+  }, [pageSize, query]);
+
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
   return (
     <div className="panel mt-4 overflow-hidden">
-      <div className="border-b px-4 py-3 text-sm font-bold" style={{ borderColor: 'var(--line)' }}>{title}</div>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3" style={{ borderColor: 'var(--line)' }}>
+        <div>
+          <div className="text-sm font-bold">{title}</div>
+          <div className="mt-1 text-xs muted">共 {filteredRows.length} 条</div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="table-search">
+            <Search size={15} />
+            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索表格" />
+          </label>
+          <select className="input h-9 min-h-9 w-24" value={pageSize} onChange={(event) => setPageSize(Number(event.target.value))}>
+            {[10, 20, 50].map((size) => <option key={size} value={size}>{size}/页</option>)}
+          </select>
+        </div>
+      </div>
       <div className="overflow-auto">
         <table className="w-full min-w-[760px] border-collapse text-sm">
           <thead>
@@ -1436,15 +1531,36 @@ function DataTable({ title, rows, columns, renderAction }: any) {
             </tr>
           </thead>
           <tbody>
-            {rows.map((row: any) => (
+            {visibleRows.map((row: any) => (
               <tr key={row.id ?? JSON.stringify(row)}>
                 {columns.map((column: string) => <td className="border-b px-4 py-2" style={{ borderColor: 'var(--line)' }} key={column}>{format(row[column])}</td>)}
                 {renderAction && <td className="border-b px-4 py-2" style={{ borderColor: 'var(--line)' }}>{renderAction(row)}</td>}
               </tr>
             ))}
-            {rows.length === 0 && <tr><td className="px-4 py-8 text-center muted" colSpan={columns.length + 1}>暂无数据</td></tr>}
+            {visibleRows.length === 0 && (
+              <tr>
+                <td className="px-4 py-12 text-center" colSpan={columns.length + (renderAction ? 1 : 0)}>
+                  <div className="mx-auto grid max-w-xs place-items-center gap-2">
+                    <Search size={24} color="var(--muted)" />
+                    <div className="font-medium">暂无匹配数据</div>
+                    <div className="text-xs muted">{query ? '换个关键词再试。' : '当前列表还没有数据。'}</div>
+                  </div>
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
+      </div>
+      <div className="flex items-center justify-between border-t px-4 py-3 text-sm" style={{ borderColor: 'var(--line)' }}>
+        <span className="muted">第 {page} / {totalPages} 页</span>
+        <div className="flex gap-2">
+          <button className="btn" disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>
+            <ChevronLeft size={15} />上一页
+          </button>
+          <button className="btn" disabled={page >= totalPages} onClick={() => setPage((value) => Math.min(totalPages, value + 1))}>
+            下一页<ChevronRight size={15} />
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -1456,7 +1572,7 @@ function SecretBox({ secret }: { secret: string }) {
       <div className="mb-2 text-sm font-bold">完整 Key 只展示一次</div>
       <div className="flex gap-2">
         <input className="input font-mono" readOnly value={secret} />
-        <button className="btn" onClick={() => navigator.clipboard.writeText(secret)}><Copy size={16} />复制</button>
+        <button className="btn" onClick={() => navigator.clipboard.writeText(secret).then(() => showToast('已复制完整 Key', 'success'))}><Copy size={16} />复制</button>
       </div>
     </div>
   );
@@ -1627,10 +1743,10 @@ function openCcSwitch(link: string) {
   try {
     window.open(link, '_self');
     window.setTimeout(() => {
-      if (document.hasFocus()) window.alert('未检测到 CCS 响应。请确认已安装并启动 CC Switch，并允许浏览器打开 ccswitch:// 链接。');
+      if (document.hasFocus()) showToast('未检测到 CCS 响应', 'info', '请确认已安装并启动 CC Switch，并允许浏览器打开 ccswitch:// 链接。');
     }, 500);
   } catch {
-    window.alert('无法打开 CCS 导入链接。请确认已安装 CC Switch。');
+    showToast('无法打开 CCS 导入链接', 'error', '请确认已安装 CC Switch。');
   }
 }
 
