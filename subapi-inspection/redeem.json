@@ -1,0 +1,28 @@
+{
+  "url": "https://subapi.loucer.cn/redeem",
+  "title": "兑换码 - loucer_api",
+  "headings": [
+    "loucer_api",
+    "兑换码",
+    "关于兑换码",
+    "最近活动"
+  ],
+  "buttons": [
+    "深色模式",
+    "收起",
+    "🇨🇳\nZH",
+    "充值商城",
+    "11\n1170575611\nUser",
+    "兑换"
+  ],
+  "inputs": [
+    {
+      "tag": "input",
+      "type": "text",
+      "placeholder": "请输入兑换码",
+      "name": "",
+      "text": ""
+    }
+  ],
+  "text": "loucer_api\n仪表盘\nAPI 密钥\n使用记录\n渠道状态\n我的订阅\n兑换\n个人资料\n深色模式\n收起\n兑换码\n\n输入兑换码以充值余额或增加并发数\n\n文档\n🇨🇳\nZH\n$0.00\n充值商城\n11\n1170575611\nUser\n\n当前余额\n\n$0.00\n\n并发数: 5 请求\n\n兑换码\n\n兑换码区分大小写\n\n兑换\n关于兑换码\n每个兑换码只能使用一次\n兑换码可以增加余额、并发数或试用权限\n如有兑换问题，请联系客服 2476112705\n余额和并发数即时更新\n最近活动"
+}

@@ -1,0 +1,22 @@
+{
+  "url": "https://subapi.loucer.cn/monitor",
+  "title": "渠道状态 - loucer_api",
+  "headings": [
+    "loucer_api",
+    "渠道状态",
+    "暂无可显示的渠道"
+  ],
+  "buttons": [
+    "深色模式",
+    "收起",
+    "🇨🇳\nZH",
+    "充值商城",
+    "11\n1170575611\nUser",
+    "7 天",
+    "15 天",
+    "30 天",
+    "自动刷新: 59s"
+  ],
+  "inputs": [],
+  "text": "loucer_api\n仪表盘\nAPI 密钥\n使用记录\n渠道状态\n我的订阅\n兑换\n个人资料\n深色模式\n收起\n渠道状态\n文档\n🇨🇳\nZH\n$0.00\n充值商城\n11\n1170575611\nUser\n7 天\n15 天\n30 天\nOPERATIONAL\n自动刷新: 59s\n暂无可显示的渠道\n\n管理员尚未配置可监控的渠道。"
+}

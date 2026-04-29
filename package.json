@@ -1,0 +1,19 @@
+{
+  "name": "multi-model-api-gateway",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@10.0.0",
+  "scripts": {
+    "dev": "pnpm --parallel --filter @gateway/api --filter @gateway/web dev",
+    "build": "pnpm --recursive build",
+    "lint": "pnpm --recursive lint",
+    "api:dev": "pnpm --filter @gateway/api dev",
+    "web:dev": "pnpm --filter @gateway/web dev",
+    "prisma:generate": "pnpm --filter @gateway/api prisma generate",
+    "prisma:migrate": "pnpm --filter @gateway/api prisma migrate dev",
+    "prisma:push": "pnpm --filter @gateway/api prisma db push"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.3"
+  }
+}

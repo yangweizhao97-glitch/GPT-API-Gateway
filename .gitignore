@@ -1,0 +1,10 @@
+node_modules
+.env
+.env.local
+**/.env
+**/.env.local
+dist
+.next
+coverage
+*.log
+apps/api/generated

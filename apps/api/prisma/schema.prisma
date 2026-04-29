@@ -1,0 +1,296 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum KeyStatus {
+  ACTIVE
+  DISABLED
+  DELETED
+}
+
+enum UpstreamKeyStatus {
+  ACTIVE
+  DISABLED
+  DELETED
+  EXHAUSTED
+  ERROR
+  COOLDOWN
+}
+
+enum ChannelType {
+  OPENAI
+  OPENAI_COMPATIBLE
+  ANTHROPIC
+  GEMINI
+  DEEPSEEK
+  QWEN
+  ZHIPU
+  MOONSHOT
+  DOUBAO
+}
+
+enum UsageStatus {
+  SUCCESS
+  FAILED
+  PARTIAL
+}
+
+enum TokenSource {
+  UPSTREAM
+  ESTIMATED
+  NONE
+}
+
+enum TransactionType {
+  ADMIN_ADJUST
+  REDEEM
+  API_USAGE
+  REFUND
+}
+
+model User {
+  id                String              @id @default(cuid())
+  email             String              @unique
+  passwordHash      String
+  name              String?
+  role              UserRole            @default(USER)
+  status            UserStatus          @default(ACTIVE)
+  balance           Decimal             @default(0) @db.Decimal(18, 6)
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  apiKeys           ApiKey[]
+  transactions      WalletTransaction[]
+  actorTransactions WalletTransaction[] @relation("WalletTransactionActor")
+  apiKeyProjects    ApiKeyProject[]
+  usageLogs         UsageLog[]
+  auditLogs         AuditLog[]
+}
+
+model ApiKeyProject {
+  id          String   @id @default(cuid())
+  userId      String
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  user        User     @relation(fields: [userId], references: [id])
+  apiKeys     ApiKey[]
+
+  @@unique([userId, name])
+  @@index([userId])
+}
+
+model ApiKey {
+  id                   String         @id @default(cuid())
+  userId               String
+  projectId            String?
+  name                 String
+  keyPrefix            String
+  keyHash              String         @unique
+  keyPreview           String
+  secretCipher         String?        @db.Text
+  status               KeyStatus      @default(ACTIVE)
+  expiresAt            DateTime?
+  dailyLimit           Decimal?       @db.Decimal(18, 6)
+  customKeyEnabled     Boolean        @default(false)
+  ipRestrictionEnabled Boolean        @default(false)
+  ipAllowList          Json?
+  quotaEnabled         Boolean        @default(false)
+  quotaLimit           Decimal?       @db.Decimal(18, 6)
+  quotaUsed            Decimal        @default(0) @db.Decimal(18, 6)
+  rateLimitEnabled     Boolean        @default(false)
+  rpmLimit             Int?
+  tpmLimit             Int?
+  lastUsedAt           DateTime?
+  modelAllowList       Json?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+  user                 User           @relation(fields: [userId], references: [id])
+  project              ApiKeyProject? @relation(fields: [projectId], references: [id])
+  usageLogs            UsageLog[]
+
+  @@index([userId])
+  @@index([projectId])
+}
+
+model AiModel {
+  id              String                @id @default(cuid())
+  name            String                @unique
+  displayName     String
+  vendor          String
+  type            String                @default("chat")
+  contextLength   Int?
+  maxOutputLength Int?
+  supportsStream  Boolean               @default(true)
+  supportsTools   Boolean               @default(false)
+  supportsVision  Boolean               @default(false)
+  supportsJson    Boolean               @default(false)
+  inputPricePerM  Decimal               @default(0) @db.Decimal(18, 6)
+  outputPricePerM Decimal               @default(0) @db.Decimal(18, 6)
+  inputCostPerM   Decimal               @default(0) @db.Decimal(18, 6)
+  outputCostPerM  Decimal               @default(0) @db.Decimal(18, 6)
+  enabled         Boolean               @default(true)
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+  channelBindings ModelChannelBinding[]
+  usageLogs       UsageLog[]
+}
+
+model Channel {
+  id             String                @id @default(cuid())
+  name           String
+  type           ChannelType           @default(OPENAI_COMPATIBLE)
+  baseUrl        String
+  apiKeyCipher   String                @db.Text
+  enabled        Boolean               @default(true)
+  priority       Int                   @default(100)
+  rpmLimit       Int?
+  tpmLimit       Int?
+  timeoutMs      Int                   @default(120000)
+  maxRetries     Int                   @default(0)
+  supportsStream Boolean               @default(true)
+  remark         String?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+  bindings       ModelChannelBinding[]
+  usageLogs      UsageLog[]
+  upstreamKeys   UpstreamKey[]
+}
+
+model UpstreamKey {
+  id                String            @id @default(cuid())
+  channelId         String
+  name              String
+  keyHash           String            @unique
+  keyPreview        String
+  apiKeyCipher      String            @db.Text
+  status            UpstreamKeyStatus @default(ACTIVE)
+  priority          Int               @default(100)
+  weight            Int               @default(1)
+  dailyTokenLimit   Int?
+  dailyTokenUsed    Int               @default(0)
+  dailyTokenResetAt DateTime?
+  failCount         Int               @default(0)
+  lastError         String?           @db.Text
+  lastUsedAt        DateTime?
+  cooldownUntil     DateTime?
+  deletedAt         DateTime?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  channel           Channel           @relation(fields: [channelId], references: [id])
+  usageLogs         UsageLog[]
+
+  @@index([channelId, status, priority])
+}
+
+model ModelChannelBinding {
+  id                String   @id @default(cuid())
+  modelId           String
+  channelId         String
+  upstreamModelName String
+  enabled           Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  model             AiModel  @relation(fields: [modelId], references: [id])
+  channel           Channel  @relation(fields: [channelId], references: [id])
+
+  @@unique([modelId, channelId])
+}
+
+model UsageLog {
+  id                String       @id @default(cuid())
+  userId            String
+  apiKeyId          String?
+  apiKeyName        String?
+  modelId           String?
+  modelName         String
+  channelId         String?
+  upstreamKeyId     String?
+  upstreamKeyName   String?
+  retryCount        Int          @default(0)
+  fallbackReason    String?
+  streamStarted     Boolean      @default(false)
+  streamInterrupted Boolean      @default(false)
+  requestType       String       @default("chat.completions")
+  inputTokens       Int          @default(0)
+  outputTokens      Int          @default(0)
+  totalTokens       Int          @default(0)
+  tokenSource       TokenSource  @default(NONE)
+  amount            Decimal      @default(0) @db.Decimal(18, 6)
+  cost              Decimal      @default(0) @db.Decimal(18, 6)
+  latencyMs         Int?
+  status            UsageStatus
+  statusCode        Int?
+  errorMessage      String?      @db.Text
+  userAgent         String?
+  clientIp          String?
+  createdAt         DateTime     @default(now())
+  user              User         @relation(fields: [userId], references: [id])
+  apiKey            ApiKey?      @relation(fields: [apiKeyId], references: [id])
+  model             AiModel?     @relation(fields: [modelId], references: [id])
+  channel           Channel?     @relation(fields: [channelId], references: [id])
+  upstreamKey       UpstreamKey? @relation(fields: [upstreamKeyId], references: [id])
+
+  @@index([userId, createdAt])
+  @@index([modelName])
+  @@index([upstreamKeyId])
+}
+
+model WalletTransaction {
+  id           String          @id @default(cuid())
+  userId       String
+  actorId      String?
+  type         TransactionType
+  amount       Decimal         @db.Decimal(18, 6)
+  balanceAfter Decimal         @db.Decimal(18, 6)
+  remark       String?
+  refId        String?
+  createdAt    DateTime        @default(now())
+  user         User            @relation(fields: [userId], references: [id])
+  actor        User?           @relation("WalletTransactionActor", fields: [actorId], references: [id])
+
+  @@index([userId, createdAt])
+  @@index([actorId])
+}
+
+model RedeemCode {
+  id          String    @id @default(cuid())
+  codeHash    String    @unique
+  codePreview String
+  amount      Decimal   @db.Decimal(18, 6)
+  maxUses     Int       @default(1)
+  usedCount   Int       @default(0)
+  enabled     Boolean   @default(true)
+  expiresAt   DateTime?
+  createdAt   DateTime  @default(now())
+}
+
+model SystemSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  action    String
+  target    String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+  actor     User?    @relation(fields: [actorId], references: [id])
+}

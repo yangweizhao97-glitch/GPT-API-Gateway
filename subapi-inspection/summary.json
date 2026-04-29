@@ -1,0 +1,795 @@
+[
+  {
+    "route": "/dashboard",
+    "url": "https://subapi.loucer.cn/dashboard",
+    "title": "仪表盘 - loucer_api",
+    "headings": [
+      "loucer_api",
+      "仪表盘",
+      "模型分布",
+      "Token 使用趋势",
+      "最近使用",
+      "暂无使用记录",
+      "快捷操作"
+    ],
+    "buttons": [
+      "深色模式",
+      "收起",
+      "🇨🇳\nZH",
+      "充值商城",
+      "11\n1170575611\nUser",
+      "近 7 天",
+      "刷新",
+      "按天",
+      "创建 API 密钥\n\n生成新的 API 密钥",
+      "查看使用记录\n\n查看详细的使用日志",
+      "兑换码\n\n使用兑换码充值"
+    ],
+    "inputs": []
+  },
+  {
+    "route": "/keys",
+    "url": "https://subapi.loucer.cn/keys",
+    "title": "API 密钥 - loucer_api",
+    "headings": [
+      "loucer_api",
+      "API 密钥"
+    ],
+    "buttons": [
+      "深色模式",
+      "收起",
+      "🇨🇳\nZH",
+      "充值商城",
+      "11\n1170575611\nUser",
+      "创建密钥",
+      "全部分组",
+      "全部状态",
+      "日卡订阅100刀\n选择分组",
+      "使用密钥",
+      "导入到 CCS",
+      "禁用",
+      "编辑",
+      "删除",
+      "上一页",
+      "下一页",
+      "20",
+      "1"
+    ],
+    "inputs": [
+      {
+        "tag": "input",
+        "type": "text",
+        "placeholder": "搜索名称或Key...",
+        "name": "",
+        "text": ""
+      }
+    ]
+  },
+  {
+    "route": "/usage",
+    "url": "https://subapi.loucer.cn/usage",
+    "title": "使用记录 - loucer_api",
+    "headings": [
+      "loucer_api",
+      "使用记录",
+      "暂无数据"
+    ],
+    "buttons": [
+      "深色模式",
+      "收起",
+      "🇨🇳\nZH",
+      "充值商城",
+      "11\n1170575611\nUser",
+      "全部密钥",
+      "近 7 天",
+      "刷新",
+      "重置",
+      "导出 CSV"
+    ],
+    "inputs": []
+  },
+  {
+    "route": "/redeem",
+    "url": "https://subapi.loucer.cn/redeem",
+    "title": "兑换码 - loucer_api",
+    "headings": [
+      "loucer_api",
+      "兑换码",
+      "关于兑换码",
+      "最近活动"
+    ],
+    "buttons": [
+      "深色模式",
+      "收起",
+      "🇨🇳\nZH",
+      "充值商城",
+      "11\n1170575611\nUser",
+      "兑换"
+    ],
+    "inputs": [
+      {
+        "tag": "input",
+        "type": "text",
+        "placeholder": "请输入兑换码",
+        "name": "",
+        "text": ""
+      }
+    ]
+  },
+  {
+    "route": "/available-channels",
+    "url": "https://subapi.loucer.cn/available-channels",
+    "title": "可用渠道 - loucer_api",
+    "headings": [
+      "loucer_api",
+      "可用渠道"
+    ],
+    "buttons": [
+      "深色模式",
+      "收起",
+      "🇨🇳\nZH",
+      "充值商城",
+      "11\n1170575611\nUser"
+    ],
+    "inputs": [
+      {
+        "tag": "input",
+        "type": "text",
+        "placeholder": "搜索渠道或模型...",
+        "name": "",
+        "text": ""
+      }
+    ]
+  },
+  {
+    "route": "/monitor",
+    "url": "https://subapi.loucer.cn/monitor",
+    "title": "渠道状态 - loucer_api",
+    "headings": [
+      "loucer_api",
+      "渠道状态",
+      "暂无可显示的渠道"
+    ],
+    "buttons": [
+      "深色模式",
+      "收起",
+      "🇨🇳\nZH",
+      "充值商城",
+      "11\n1170575611\nUser",
+      "7 天",
+      "15 天",
+      "30 天",
+      "自动刷新: 59s"
+    ],
+    "inputs": []
+  },
+  {
+    "route": "/profile",
+    "url": "https://subapi.loucer.cn/profile",
+    "title": "个人设置 - loucer_api",
+    "headings": [
+      "loucer_api",
+      "个人设置",
+      "1170575611@qq.com",
+      "资料与头像",
+      "邮箱",
+      "LinuxDo",
+      "OIDC",
+      "微信",
+      "联系客服",
+      "修改密码",
+      "双因素认证 (2FA)"
+    ],
+    "buttons": [
+      "深色模式",
+      "收起",
+      "🇨🇳\nZH",
+      "充值商城",
+      "11\n1170575611\nUser",
+      "保存",
+      "删除",
+      "更新资料",
+      "管理邮箱",
+      "修改密码"
+    ],
+    "inputs": [
+      {
+        "tag": "input",
+        "type": "file",
+        "placeholder": "",
+        "name": "",
+        "text": ""
+      },
+      {
+        "tag": "input",
+        "type": "text",
+        "placeholder": "输入用户名",
+        "name": "",
+        "text": ""
+      },
+      {
+        "tag": "input",
+        "type": "password",
+        "placeholder": "",
+        "name": "",
+        "text": ""
+      },
+      {
+        "tag": "input",
+        "type": "password",
+        "placeholder": "",
+        "name": "",
+        "text": ""
+      },
+      {
+        "tag": "input",
+        "type": "password",
+        "placeholder": "",
+        "name": "",
+        "text": ""
+      }
+    ]
+  },
+  {
+    "route": "/subscriptions",
+    "url": "https://subapi.loucer.cn/subscriptions",
+    "title": "我的订阅 - loucer_api",
+    "headings": [
+      "loucer_api",
+      "我的订阅",
+      "日卡订阅100刀"
+    ],
+    "buttons": [
+      "深色模式",
+      "收起",
+      "🇨🇳\nZH",
+      "充值商城",
+      "11\n1170575611\nUser"
+    ],
+    "inputs": []
+  },
+  {
+    "route": "/purchase",
+    "url": "https://subapi.loucer.cn/dashboard",
+    "title": "仪表盘 - loucer_api",
+    "headings": [
+      "loucer_api",
+      "仪表盘",
+      "模型分布",
+      "Token 使用趋势",
+      "最近使用",
+      "暂无使用记录",
+      "快捷操作"
+    ],
+    "buttons": [
+      "深色模式",
+      "收起",
+      "🇨🇳\nZH",
+      "充值商城",
+      "11\n1170575611\nUser",
+      "近 7 天",
+      "刷新",
+      "按天",
+      "创建 API 密钥\n\n生成新的 API 密钥",
+      "查看使用记录\n\n查看详细的使用日志",
+      "兑换码\n\n使用兑换码充值"
+    ],
+    "inputs": []
+  },
+  {
+    "route": "/orders",
+    "url": "https://subapi.loucer.cn/dashboard",
+    "title": "仪表盘 - loucer_api",
+    "headings": [
+      "loucer_api",
+      "仪表盘",
+      "模型分布",
+      "Token 使用趋势",
+      "最近使用",
+      "暂无使用记录",
+      "快捷操作"
+    ],
+    "buttons": [
+      "深色模式",
+      "收起",
+      "🇨🇳\nZH",
+      "充值商城",
+      "11\n1170575611\nUser",
+      "近 7 天",
+      "刷新",
+      "按天",
+      "创建 API 密钥\n\n生成新的 API 密钥",
+      "查看使用记录\n\n查看详细的使用日志",
+      "兑换码\n\n使用兑换码充值"
+    ],
+    "inputs": []
+  },
+  {
+    "route": "/image-studio",
+    "url": "https://subapi.loucer.cn/image-studio",
+    "title": "Image Studio - loucer_api",
+    "headings": [
+      "loucer_api",
+      "imageStudio.title",
+      "imageStudio.title",
+      "imageStudio.resultTitle",
+      "imageStudio.emptyTitle",
+      "imageStudio.requestTitle",
+      "imageStudio.historyTitle"
+    ],
+    "buttons": [
+      "深色模式",
+      "收起",
+      "🇨🇳\nZH",
+      "充值商城",
+      "11\n1170575611\nUser",
+      "imageStudio.textMode",
+      "imageStudio.imageMode",
+      "imageStudio.sectionPrompt\nimageStudio.sectionPromptEmpty",
+      "imageStudio.promptIdeaPoster",
+      "imageStudio.promptIdeaPortrait",
+      "imageStudio.promptIdeaProduct",
+      "imageStudio.promptIdeaIllustration",
+      "imageStudio.sectionAdvanced\ngpt-image-2 · 1:1 · 1024x1024 · imageStudio.outputScaleOriginal · imageStudio.countShort 1",
+      "gpt-image-2",
+      "imageStudio.aspectSquare1:1",
+      "imageStudio.aspectLandscape545:4",
+      "imageStudio.aspectStory9169:16",
+      "imageStudio.aspectUltra21921:9",
+      "imageStudio.aspectWide16916:9",
+      "imageStudio.aspectLandscape434:3",
+      "imageStudio.aspectLandscape323:2",
+      "imageStudio.aspectPortrait454:5",
+      "imageStudio.aspectPortrait343:4",
+      "imageStudio.aspectPortrait232:3",
+      "imageStudio.sizeSquareShort1024 × 1024",
+      "imageStudio.sizeLandscapeShort1536 × 1024",
+      "imageStudio.sizePortraitShort1024 × 1536",
+      "imageStudio.outputScaleOriginalimageStudio.outputScaleOriginalHint",
+      "imageStudio.outputScale2kimageStudio.outputScale2kHint",
+      "imageStudio.outputScale4kimageStudio.outputScale4kHint",
+      "imageStudio.sectionConnection\nimageStudio.sectionConnectionSiteOnly · de · 日卡订阅100刀",
+      "de · 日卡订阅100刀",
+      "imageStudio.generateButton",
+      "imageStudio.randomPrompt",
+      "imageStudio.clearHistory"
+    ],
+    "inputs": [
+      {
+        "tag": "textarea",
+        "type": "textarea",
+        "placeholder": "imageStudio.promptPlaceholder",
+        "name": "",
+        "text": ""
+      },
+      {
+        "tag": "input",
+        "type": "range",
+        "placeholder": "",
+        "name": "",
+        "text": ""
+      }
+    ]
+  },
+  {
+    "route": "/admin/dashboard",
+    "url": "https://subapi.loucer.cn/dashboard",
+    "title": "仪表盘 - loucer_api",
+    "headings": [
+      "loucer_api",
+      "仪表盘",
+      "模型分布",
+      "Token 使用趋势",
+      "最近使用",
+      "暂无使用记录",
+      "快捷操作"
+    ],
+    "buttons": [
+      "深色模式",
+      "收起",
+      "🇨🇳\nZH",
+      "充值商城",
+      "11\n1170575611\nUser",
+      "近 7 天",
+      "刷新",
+      "按天",
+      "创建 API 密钥\n\n生成新的 API 密钥",
+      "查看使用记录\n\n查看详细的使用日志",
+      "兑换码\n\n使用兑换码充值"
+    ],
+    "inputs": []
+  },
+  {
+    "route": "/admin/ops",
+    "url": "https://subapi.loucer.cn/dashboard",
+    "title": "仪表盘 - loucer_api",
+    "headings": [
+      "loucer_api",
+      "仪表盘"
+    ],
+    "buttons": [
+      "深色模式",
+      "收起",
+      "🇨🇳\nZH",
+      "充值商城",
+      "11\n1170575611\nUser"
+    ],
+    "inputs": []
+  },
+  {
+    "route": "/admin/users",
+    "url": "https://subapi.loucer.cn/dashboard",
+    "title": "仪表盘 - loucer_api",
+    "headings": [
+      "loucer_api",
+      "仪表盘",
+      "模型分布",
+      "Token 使用趋势",
+      "最近使用",
+      "暂无使用记录",
+      "快捷操作"
+    ],
+    "buttons": [
+      "深色模式",
+      "收起",
+      "🇨🇳\nZH",
+      "充值商城",
+      "11\n1170575611\nUser",
+      "近 7 天",
+      "刷新",
+      "按天",
+      "创建 API 密钥\n\n生成新的 API 密钥",
+      "查看使用记录\n\n查看详细的使用日志",
+      "兑换码\n\n使用兑换码充值"
+    ],
+    "inputs": []
+  },
+  {
+    "route": "/admin/groups",
+    "url": "https://subapi.loucer.cn/dashboard",
+    "title": "仪表盘 - loucer_api",
+    "headings": [
+      "loucer_api",
+      "仪表盘",
+      "模型分布",
+      "Token 使用趋势",
+      "最近使用",
+      "暂无使用记录",
+      "快捷操作"
+    ],
+    "buttons": [
+      "深色模式",
+      "收起",
+      "🇨🇳\nZH",
+      "充值商城",
+      "11\n1170575611\nUser",
+      "近 7 天",
+      "刷新",
+      "按天",
+      "创建 API 密钥\n\n生成新的 API 密钥",
+      "查看使用记录\n\n查看详细的使用日志",
+      "兑换码\n\n使用兑换码充值"
+    ],
+    "inputs": []
+  },
+  {
+    "route": "/admin/channels/pricing",
+    "url": "https://subapi.loucer.cn/dashboard",
+    "title": "仪表盘 - loucer_api",
+    "headings": [
+      "loucer_api",
+      "仪表盘",
+      "模型分布",
+      "Token 使用趋势",
+      "最近使用",
+      "暂无使用记录",
+      "快捷操作"
+    ],
+    "buttons": [
+      "深色模式",
+      "收起",
+      "🇨🇳\nZH",
+      "充值商城",
+      "11\n1170575611\nUser",
+      "近 7 天",
+      "刷新",
+      "按天",
+      "创建 API 密钥\n\n生成新的 API 密钥",
+      "查看使用记录\n\n查看详细的使用日志",
+      "兑换码\n\n使用兑换码充值"
+    ],
+    "inputs": []
+  },
+  {
+    "route": "/admin/channels/monitor",
+    "url": "https://subapi.loucer.cn/dashboard",
+    "title": "仪表盘 - loucer_api",
+    "headings": [
+      "loucer_api",
+      "仪表盘",
+      "模型分布",
+      "Token 使用趋势",
+      "最近使用",
+      "暂无使用记录",
+      "快捷操作"
+    ],
+    "buttons": [
+      "深色模式",
+      "收起",
+      "🇨🇳\nZH",
+      "充值商城",
+      "11\n1170575611\nUser",
+      "近 7 天",
+      "刷新",
+      "按天",
+      "创建 API 密钥\n\n生成新的 API 密钥",
+      "查看使用记录\n\n查看详细的使用日志",
+      "兑换码\n\n使用兑换码充值"
+    ],
+    "inputs": []
+  },
+  {
+    "route": "/admin/subscriptions",
+    "url": "https://subapi.loucer.cn/dashboard",
+    "title": "仪表盘 - loucer_api",
+    "headings": [
+      "loucer_api",
+      "仪表盘",
+      "模型分布",
+      "Token 使用趋势",
+      "最近使用",
+      "暂无使用记录",
+      "快捷操作"
+    ],
+    "buttons": [
+      "深色模式",
+      "收起",
+      "🇨🇳\nZH",
+      "充值商城",
+      "11\n1170575611\nUser",
+      "近 7 天",
+      "刷新",
+      "按天",
+      "创建 API 密钥\n\n生成新的 API 密钥",
+      "查看使用记录\n\n查看详细的使用日志",
+      "兑换码\n\n使用兑换码充值"
+    ],
+    "inputs": []
+  },
+  {
+    "route": "/admin/accounts",
+    "url": "https://subapi.loucer.cn/dashboard",
+    "title": "仪表盘 - loucer_api",
+    "headings": [
+      "loucer_api",
+      "仪表盘",
+      "模型分布",
+      "Token 使用趋势",
+      "最近使用",
+      "暂无使用记录",
+      "快捷操作"
+    ],
+    "buttons": [
+      "深色模式",
+      "收起",
+      "🇨🇳\nZH",
+      "充值商城",
+      "11\n1170575611\nUser",
+      "近 7 天",
+      "刷新",
+      "按天",
+      "创建 API 密钥\n\n生成新的 API 密钥",
+      "查看使用记录\n\n查看详细的使用日志",
+      "兑换码\n\n使用兑换码充值"
+    ],
+    "inputs": []
+  },
+  {
+    "route": "/admin/announcements",
+    "url": "https://subapi.loucer.cn/dashboard",
+    "title": "仪表盘 - loucer_api",
+    "headings": [
+      "loucer_api",
+      "仪表盘",
+      "模型分布",
+      "Token 使用趋势",
+      "最近使用",
+      "暂无使用记录",
+      "快捷操作"
+    ],
+    "buttons": [
+      "深色模式",
+      "收起",
+      "🇨🇳\nZH",
+      "充值商城",
+      "11\n1170575611\nUser",
+      "近 7 天",
+      "刷新",
+      "按天",
+      "创建 API 密钥\n\n生成新的 API 密钥",
+      "查看使用记录\n\n查看详细的使用日志",
+      "兑换码\n\n使用兑换码充值"
+    ],
+    "inputs": []
+  },
+  {
+    "route": "/admin/proxies",
+    "url": "https://subapi.loucer.cn/dashboard",
+    "title": "仪表盘 - loucer_api",
+    "headings": [
+      "loucer_api",
+      "仪表盘",
+      "模型分布",
+      "Token 使用趋势",
+      "最近使用",
+      "暂无使用记录",
+      "快捷操作"
+    ],
+    "buttons": [
+      "深色模式",
+      "收起",
+      "🇨🇳\nZH",
+      "充值商城",
+      "11\n1170575611\nUser",
+      "近 7 天",
+      "刷新",
+      "按天",
+      "创建 API 密钥\n\n生成新的 API 密钥",
+      "查看使用记录\n\n查看详细的使用日志",
+      "兑换码\n\n使用兑换码充值"
+    ],
+    "inputs": []
+  },
+  {
+    "route": "/admin/redeem",
+    "url": "https://subapi.loucer.cn/dashboard",
+    "title": "仪表盘 - loucer_api",
+    "headings": [
+      "loucer_api",
+      "仪表盘"
+    ],
+    "buttons": [
+      "深色模式",
+      "收起",
+      "🇨🇳\nZH",
+      "充值商城",
+      "11\n1170575611\nUser"
+    ],
+    "inputs": []
+  },
+  {
+    "route": "/admin/promo-codes",
+    "url": "https://subapi.loucer.cn/dashboard",
+    "title": "仪表盘 - loucer_api",
+    "headings": [
+      "loucer_api",
+      "仪表盘",
+      "模型分布",
+      "Token 使用趋势",
+      "最近使用",
+      "暂无使用记录",
+      "快捷操作"
+    ],
+    "buttons": [
+      "深色模式",
+      "收起",
+      "🇨🇳\nZH",
+      "充值商城",
+      "11\n1170575611\nUser",
+      "近 7 天",
+      "刷新",
+      "按天",
+      "创建 API 密钥\n\n生成新的 API 密钥",
+      "查看使用记录\n\n查看详细的使用日志",
+      "兑换码\n\n使用兑换码充值"
+    ],
+    "inputs": []
+  },
+  {
+    "route": "/admin/settings",
+    "url": "https://subapi.loucer.cn/dashboard",
+    "title": "仪表盘 - loucer_api",
+    "headings": [
+      "loucer_api",
+      "仪表盘"
+    ],
+    "buttons": [
+      "深色模式",
+      "收起",
+      "🇨🇳\nZH",
+      "充值商城",
+      "11\n1170575611\nUser"
+    ],
+    "inputs": []
+  },
+  {
+    "route": "/admin/usage",
+    "url": "https://subapi.loucer.cn/dashboard",
+    "title": "仪表盘 - loucer_api",
+    "headings": [
+      "loucer_api",
+      "仪表盘",
+      "模型分布",
+      "Token 使用趋势",
+      "最近使用",
+      "暂无使用记录",
+      "快捷操作"
+    ],
+    "buttons": [
+      "深色模式",
+      "收起",
+      "🇨🇳\nZH",
+      "充值商城",
+      "11\n1170575611\nUser",
+      "近 7 天",
+      "刷新",
+      "按天",
+      "创建 API 密钥\n\n生成新的 API 密钥",
+      "查看使用记录\n\n查看详细的使用日志",
+      "兑换码\n\n使用兑换码充值"
+    ],
+    "inputs": []
+  },
+  {
+    "route": "/admin/orders/dashboard",
+    "url": "https://subapi.loucer.cn/dashboard",
+    "title": "仪表盘 - loucer_api",
+    "headings": [
+      "loucer_api",
+      "仪表盘"
+    ],
+    "buttons": [
+      "深色模式",
+      "收起",
+      "🇨🇳\nZH",
+      "充值商城",
+      "11\n1170575611\nUser"
+    ],
+    "inputs": []
+  },
+  {
+    "route": "/admin/orders",
+    "url": "https://subapi.loucer.cn/dashboard",
+    "title": "仪表盘 - loucer_api",
+    "headings": [
+      "loucer_api",
+      "仪表盘"
+    ],
+    "buttons": [
+      "深色模式",
+      "收起",
+      "🇨🇳\nZH",
+      "充值商城",
+      "11\n1170575611\nUser"
+    ],
+    "inputs": []
+  },
+  {
+    "route": "/admin/orders/plans",
+    "url": "https://subapi.loucer.cn/dashboard",
+    "title": "仪表盘 - loucer_api",
+    "headings": [
+      "loucer_api",
+      "仪表盘",
+      "模型分布",
+      "Token 使用趋势",
+      "最近使用",
+      "暂无使用记录",
+      "快捷操作"
+    ],
+    "buttons": [
+      "深色模式",
+      "收起",
+      "🇨🇳\nZH",
+      "充值商城",
+      "11\n1170575611\nUser",
+      "近 7 天",
+      "刷新",
+      "按天",
+      "创建 API 密钥\n\n生成新的 API 密钥",
+      "查看使用记录\n\n查看详细的使用日志",
+      "兑换码\n\n使用兑换码充值"
+    ],
+    "inputs": []
+  }
+]
