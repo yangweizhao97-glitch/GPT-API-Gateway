@@ -1,10 +1,23 @@
 node_modules
 .env
+.env.production
 .env.local
 **/.env
+**/.env.production
 **/.env.local
 dist
 .next
 coverage
+*.tsbuildinfo
 *.log
 apps/api/generated
+
+# Local inspection/debug artifacts
+subapi-*.js
+subapi-inspection/
+tmp-subapi-profile/
+tools/inspect-subapi.mjs
+
+# Browser/test output
+playwright-report/
+test-results/

@@ -2,7 +2,7 @@ import { All, Body, Controller, Get, Headers, Post, Req, Res, UnauthorizedExcept
 import { TokenSource, UsageStatus } from '@prisma/client';
 import type { Request, Response } from 'express';
 import { bearerToken } from '../guards/auth.guard';
-import { BillingService } from '../services/billing.service';
+import { BillingPreauthorization, BillingService } from '../services/billing.service';
 import { GatewayService } from '../services/gateway.service';
 import { isFallbackable, UpstreamKeyService } from '../services/upstream-key.service';
 
@@ -62,12 +62,65 @@ export class GatewayController {
       return;
     }
 
-    const upstreamBody = { ...body, model: route.upstreamModelName };
+    const estimated = this.billing.estimateRequestUsage(body, route.model);
+    try {
+      await this.gateway.enforceRateLimit(auth.apiKey, estimated.totalTokens);
+    } catch (error: any) {
+      const statusCode = error.status ?? 429;
+      await this.billing.recordUsage({
+        userId: auth.user.id,
+        apiKeyId: auth.apiKey.id,
+        apiKeyName: auth.apiKey.name,
+        modelId: route.model.id,
+        modelName: body.model,
+        channelId: route.channel.id,
+        requestType: options.requestType,
+        estimated,
+        tokenSource: TokenSource.ESTIMATED,
+        latencyMs: Date.now() - started,
+        status: UsageStatus.FAILED,
+        statusCode,
+        errorMessage: error.message ?? 'Rate limit exceeded',
+        userAgent: req.headers['user-agent'],
+        clientIp: req.ip,
+      });
+      res.status(statusCode).json({ error: { message: error.message ?? 'Rate limit exceeded' } });
+      return;
+    }
+
+    let preauthorization: BillingPreauthorization | undefined;
+    try {
+      preauthorization = await this.billing.preauthorize(auth.user.id, route.model, body);
+    } catch (error: any) {
+      const statusCode = error.status ?? 403;
+      await this.billing.recordUsage({
+        userId: auth.user.id,
+        apiKeyId: auth.apiKey.id,
+        apiKeyName: auth.apiKey.name,
+        modelId: route.model.id,
+        modelName: body.model,
+        channelId: route.channel.id,
+        requestType: options.requestType,
+        estimated,
+        tokenSource: TokenSource.ESTIMATED,
+        latencyMs: Date.now() - started,
+        status: UsageStatus.FAILED,
+        statusCode,
+        errorMessage: error.message ?? 'Insufficient balance',
+        userAgent: req.headers['user-agent'],
+        clientIp: req.ip,
+      });
+      res.status(statusCode).json({ error: { message: error.message ?? 'Insufficient balance' } });
+      return;
+    }
+
+    const upstreamBody = prepareUpstreamBody(body, route.upstreamModelName, options.requestType);
     const upstreamUrl = this.gateway.upstreamUrl(route.channel.baseUrl, options.upstreamPath);
-    const attempts = await this.upstreamKeys.attemptsForChannel(route.channel, 3);
+    const attempts = await this.upstreamKeys.attemptsForChannel(route.channel, Number(route.channel.maxRetries ?? 0) + 1);
     let lastError = 'No available upstream key';
     let lastStatus = 502;
     let fallbackReason: string | undefined;
+    const fallbackEvents: string[] = [];
 
     for (let attemptIndex = 0; attemptIndex < attempts.length; attemptIndex += 1) {
       const attempt = attempts[attemptIndex];
@@ -92,7 +145,8 @@ export class GatewayController {
           lastStatus = upstream.status;
           await this.upstreamKeys.markFailure(attempt.id, upstream.status, message);
           if (isFallbackable(upstream.status, message) && attemptIndex < attempts.length - 1) {
-            fallbackReason = fallbackReason ?? `upstream_${upstream.status}`;
+            fallbackEvents.push(`${attempt.name}:${upstream.status}:${message.slice(0, 120)}`);
+            fallbackReason = fallbackEvents.join(' | ');
             continue;
           }
           res.status(upstream.status).json(data);
@@ -110,6 +164,7 @@ export class GatewayController {
             statusCode: upstream.status,
             errorMessage: message,
             estimatedOutput: JSON.stringify(data),
+            preauthorization,
           });
           return;
         }
@@ -141,8 +196,10 @@ export class GatewayController {
               requestType: options.requestType,
               status: UsageStatus.SUCCESS,
               statusCode: upstream.status,
+              usage: parseStreamUsage(captured),
               estimatedOutput: captured,
               streamStarted: true,
+              preauthorization,
             });
             await this.upstreamKeys.markSuccess(attempt.id, usageLog.totalTokens);
             return;
@@ -169,9 +226,11 @@ export class GatewayController {
               status: hasSentChunkToClient ? UsageStatus.PARTIAL : UsageStatus.FAILED,
               statusCode: 502,
               errorMessage: lastError,
+              usage: parseStreamUsage(captured),
               estimatedOutput: captured,
               streamStarted: true,
               streamInterrupted: true,
+              preauthorization,
             });
             return;
           }
@@ -193,6 +252,7 @@ export class GatewayController {
           statusCode: upstream.status,
           usage: normalizeUsage(data?.usage),
           estimatedOutput: JSON.stringify(data),
+          preauthorization,
         });
         await this.upstreamKeys.markSuccess(attempt.id, usageLog.totalTokens);
         return;
@@ -202,7 +262,8 @@ export class GatewayController {
         lastStatus = 502;
         await this.upstreamKeys.markFailure(attempt.id, 0, message);
         if (isFallbackable(0, message) && !hasSentChunkToClient && attemptIndex < attempts.length - 1) {
-          fallbackReason = fallbackReason ?? 'network_error';
+          fallbackEvents.push(`${attempt.name}:network:${message.slice(0, 120)}`);
+          fallbackReason = fallbackEvents.join(' | ');
           continue;
         }
         await this.recordProxyUsage({
@@ -219,6 +280,7 @@ export class GatewayController {
           statusCode: 502,
           errorMessage: message,
           estimatedOutput: captured,
+          preauthorization,
         });
         if (!res.headersSent) res.status(502).json({ error: { message: 'Upstream request failed', detail: message } });
         else res.end();
@@ -244,6 +306,7 @@ export class GatewayController {
       errorMessage: lastError.slice(0, 2000),
       userAgent: req.headers['user-agent'],
       clientIp: req.ip,
+      preauthorization,
     });
     res.status(lastStatus).json({ error: { message: 'No available upstream key', detail: lastError } });
   }
@@ -265,6 +328,7 @@ export class GatewayController {
     estimatedOutput?: string;
     streamStarted?: boolean;
     streamInterrupted?: boolean;
+    preauthorization?: BillingPreauthorization;
   }) {
     return this.billing.recordUsage({
       userId: input.auth.user.id,
@@ -289,10 +353,11 @@ export class GatewayController {
       streamInterrupted: input.streamInterrupted,
       userAgent: input.req.headers['user-agent'],
       clientIp: input.req.ip,
+      preauthorization: input.preauthorization,
     });
   }
 
-  @All('*')
+  @All('*path')
   fallback(@Res() res: Response) {
     res.status(404).json({ error: { message: 'This OpenAI-compatible endpoint is not enabled in MVP' } });
   }
@@ -326,4 +391,34 @@ function normalizeUsage(usage: any) {
     completion_tokens: usage.completion_tokens ?? usage.output_tokens,
     total_tokens: usage.total_tokens,
   };
+}
+
+function prepareUpstreamBody(body: any, upstreamModelName: string, requestType: string) {
+  const upstreamBody = { ...body, model: upstreamModelName };
+  if (requestType === 'chat.completions' && body?.stream) {
+    upstreamBody.stream_options = {
+      ...(body.stream_options && typeof body.stream_options === 'object' ? body.stream_options : {}),
+      include_usage: true,
+    };
+  }
+  return upstreamBody;
+}
+
+function parseStreamUsage(captured: string) {
+  if (!captured) return undefined;
+  const lines = captured.split(/\r?\n/);
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('data:')) continue;
+    const raw = trimmed.slice(5).trim();
+    if (!raw || raw === '[DONE]') continue;
+    try {
+      const parsed = JSON.parse(raw);
+      const usage = normalizeUsage(parsed?.usage);
+      if (usage && (usage.prompt_tokens || usage.completion_tokens || usage.total_tokens)) return usage;
+    } catch {
+      continue;
+    }
+  }
+  return undefined;
 }

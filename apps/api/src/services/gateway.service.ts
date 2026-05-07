@@ -1,15 +1,15 @@
-import { ForbiddenException, HttpException, HttpStatus, Injectable, UnauthorizedException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { ApiKey, Prisma, User } from '@prisma/client';
 import { gptModelWhere, isGptModelName } from '../gpt';
 import { PrismaService } from '../prisma.service';
 import { sha256 } from '../security';
+import { RedisRateLimitService } from './redis-rate-limit.service';
 
 @Injectable()
 export class GatewayService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly config: ConfigService,
+    private readonly rateLimiter: RedisRateLimitService,
   ) {}
 
   async authenticateApiKey(rawKey: string, options: { requireBalance?: boolean; requireDailyLimit?: boolean; clientIp?: string } = {}): Promise<{ apiKey: ApiKey; user: User }> {
@@ -23,6 +23,16 @@ export class GatewayService {
     await this.ensureKeyPolicy(apiKey, options.clientIp);
     if (requireDailyLimit) await this.ensureDailyLimit(apiKey);
     return { apiKey, user };
+  }
+
+  async enforceRateLimit(apiKey: ApiKey, estimatedTokens: number) {
+    if (!apiKey.rateLimitEnabled) return;
+    await this.rateLimiter.consumeApiKeyLimits({
+      apiKeyId: apiKey.id,
+      rpmLimit: apiKey.rpmLimit,
+      tpmLimit: apiKey.tpmLimit,
+      estimatedTokens,
+    });
   }
 
   async listAvailableModels(apiKey: ApiKey) {
@@ -108,22 +118,6 @@ export class GatewayService {
       }
     }
 
-    if (apiKey.rateLimitEnabled) {
-      const since = new Date(Date.now() - 60_000);
-      if (apiKey.rpmLimit && apiKey.rpmLimit > 0) {
-        const count = await this.prisma.usageLog.count({
-          where: { apiKeyId: apiKey.id, createdAt: { gte: since }, status: { not: 'FAILED' } },
-        });
-        if (count >= apiKey.rpmLimit) throw new HttpException('API key RPM limit exceeded', HttpStatus.TOO_MANY_REQUESTS);
-      }
-      if (apiKey.tpmLimit && apiKey.tpmLimit > 0) {
-        const usage = await this.prisma.usageLog.aggregate({
-          where: { apiKeyId: apiKey.id, createdAt: { gte: since }, status: { not: 'FAILED' } },
-          _sum: { totalTokens: true },
-        });
-        if ((usage._sum.totalTokens ?? 0) >= apiKey.tpmLimit) throw new HttpException('API key TPM limit exceeded', HttpStatus.TOO_MANY_REQUESTS);
-      }
-    }
   }
 }
 

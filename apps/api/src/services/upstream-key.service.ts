@@ -33,14 +33,44 @@ export class UpstreamKeyService {
   async create(actorId: string, input: any) {
     if (!input.channelId) throw new BadRequestException('channelId is required');
     if (!input.apiKey) throw new BadRequestException('apiKey is required');
+    const apiKey = String(input.apiKey).trim();
+    if (!apiKey) throw new BadRequestException('apiKey is required');
     const channel = await this.prisma.channel.findUniqueOrThrow({ where: { id: input.channelId } });
+    const keyHash = sha256(apiKey);
+    const existing = await this.prisma.upstreamKey.findUnique({ where: { keyHash } });
+    if (existing && existing.status !== 'DELETED') {
+      throw new BadRequestException('Upstream key already exists');
+    }
+    if (existing) {
+      const key = await this.prisma.upstreamKey.update({
+        where: { id: existing.id },
+        data: {
+          channelId: channel.id,
+          name: input.name ?? `${channel.name} Key`,
+          keyPreview: previewSecret(apiKey),
+          apiKeyCipher: encryptSecret(apiKey, this.secret()),
+          status: input.status ?? 'ACTIVE',
+          priority: Number(input.priority ?? channel.priority ?? 100),
+          weight: Number(input.weight ?? 1),
+          dailyTokenLimit: input.dailyTokenLimit === undefined || input.dailyTokenLimit === '' ? null : Number(input.dailyTokenLimit),
+          failCount: 0,
+          lastError: null,
+          lastFailedAt: null,
+          cooldownUntil: null,
+          deletedAt: null,
+        },
+        select: publicSelect,
+      });
+      await this.audit(actorId, 'upstream_key.restore', key.id, { channelId: channel.id, name: key.name, keyPreview: key.keyPreview });
+      return key;
+    }
     const key = await this.prisma.upstreamKey.create({
       data: {
         channelId: channel.id,
         name: input.name ?? `${channel.name} Key`,
-        keyHash: sha256(input.apiKey),
-        keyPreview: previewSecret(input.apiKey),
-        apiKeyCipher: encryptSecret(input.apiKey, this.secret()),
+        keyHash,
+        keyPreview: previewSecret(apiKey),
+        apiKeyCipher: encryptSecret(apiKey, this.secret()),
         status: input.status ?? 'ACTIVE',
         priority: Number(input.priority ?? channel.priority ?? 100),
         weight: Number(input.weight ?? 1),
@@ -89,6 +119,20 @@ export class UpstreamKeyService {
     return key;
   }
 
+  async remove(actorId: string, id: string) {
+    const key = await this.prisma.upstreamKey.findUnique({ where: { id }, select: publicSelect });
+    if (!key) throw new NotFoundException('Upstream key not found');
+    await this.prisma.$transaction(async (tx) => {
+      await tx.usageLog.updateMany({
+        where: { upstreamKeyId: id },
+        data: { upstreamKeyId: null },
+      });
+      await tx.upstreamKey.delete({ where: { id } });
+    });
+    await this.audit(actorId, 'upstream_key.delete', id, { keyPreview: key.keyPreview, name: key.name });
+    return { ok: true, deletedId: id };
+  }
+
   async test(actorId: string, id: string) {
     const key = await this.prisma.upstreamKey.findUnique({ where: { id }, include: { channel: true } });
     if (!key || key.status === 'DELETED') throw new NotFoundException('Upstream key not found');
@@ -115,21 +159,28 @@ export class UpstreamKeyService {
     const keys = await this.prisma.upstreamKey.findMany({
       where: {
         channelId: channel.id,
-        status: 'ACTIVE',
-        OR: [{ cooldownUntil: null }, { cooldownUntil: { lte: now } }],
+        OR: [
+          { status: 'ACTIVE', OR: [{ cooldownUntil: null }, { cooldownUntil: { lte: now } }] },
+          { status: 'COOLDOWN', cooldownUntil: { lte: now } },
+        ],
       },
-      orderBy: [{ lastUsedAt: 'asc' }, { createdAt: 'asc' }],
-      take: Math.max(limit * 5, limit),
+      orderBy: [{ priority: 'desc' }, { updatedAt: 'asc' }],
+      take: 200,
     });
     const available: typeof keys = [];
     for (const key of keys) {
-      const prepared = await this.prepareDailyQuota(key);
+      let prepared = await this.prepareDailyQuota(key);
       if (isLocalQuotaExhausted(prepared)) continue;
+      if (prepared.status === 'COOLDOWN') {
+        prepared = await this.prisma.upstreamKey.update({
+          where: { id: prepared.id },
+          data: { status: 'ACTIVE', cooldownUntil: null },
+        });
+      }
       available.push(prepared);
-      if (available.length >= limit) break;
     }
     if (available.length > 0) {
-      return available.map((key) => ({
+      return weightedByPriority(available, Math.max(1, limit)).map((key) => ({
         id: key.id,
         name: key.name,
         keyPreview: key.keyPreview,
@@ -177,13 +228,14 @@ export class UpstreamKeyService {
         status: next.status as any,
         failCount: { increment: 1 },
         lastError: message.slice(0, 2000),
+        lastFailedAt: new Date(),
         cooldownUntil: next.cooldownMs ? new Date(Date.now() + next.cooldownMs) : null,
       },
     });
   }
 
   private secret() {
-    return this.config.get<string>('JWT_SECRET') ?? 'dev-secret';
+    return this.config.get<string>('SECRET_ENCRYPTION_KEY') ?? this.config.get<string>('JWT_SECRET') ?? 'dev-encryption-secret';
   }
 
   private audit(actorId: string, action: string, target?: string, metadata?: any) {
@@ -207,8 +259,6 @@ export function isFallbackable(statusCode: number | undefined, message = '') {
   const lower = message.toLowerCase();
   return (
     statusCode === 0 ||
-    statusCode === 401 ||
-    statusCode === 403 ||
     statusCode === 429 ||
     (statusCode !== undefined && statusCode >= 500) ||
     lower.includes('rate_limit_exceeded') ||
@@ -244,6 +294,33 @@ function nextDailyReset(from = new Date()) {
   return reset;
 }
 
+function weightedByPriority<T extends { priority: number; weight: number }>(keys: T[], limit: number) {
+  const grouped = new Map<number, T[]>();
+  for (const key of keys) {
+    const group = grouped.get(key.priority) ?? [];
+    group.push(key);
+    grouped.set(key.priority, group);
+  }
+
+  const selected: T[] = [];
+  const priorities = [...grouped.keys()].sort((a, b) => b - a);
+  for (const priority of priorities) {
+    const group = grouped.get(priority)!;
+    const sampled = group
+      .map((key) => ({
+        key,
+        score: Math.pow(Math.random(), 1 / Math.max(1, Number(key.weight || 1))),
+      }))
+      .sort((a, b) => b.score - a.score)
+      .map((item) => item.key);
+    for (const key of sampled) {
+      selected.push(key);
+      if (selected.length >= limit) return selected;
+    }
+  }
+  return selected;
+}
+
 const publicSelect = {
   id: true,
   channelId: true,
@@ -257,6 +334,7 @@ const publicSelect = {
   dailyTokenResetAt: true,
   failCount: true,
   lastError: true,
+  lastFailedAt: true,
   lastUsedAt: true,
   cooldownUntil: true,
   createdAt: true,

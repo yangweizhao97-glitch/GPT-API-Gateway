@@ -59,6 +59,8 @@ enum TokenSource {
 enum TransactionType {
   ADMIN_ADJUST
   REDEEM
+  API_PREAUTH_HOLD
+  API_PREAUTH_RELEASE
   API_USAGE
   REFUND
 }
@@ -187,6 +189,7 @@ model UpstreamKey {
   dailyTokenResetAt DateTime?
   failCount         Int               @default(0)
   lastError         String?           @db.Text
+  lastFailedAt      DateTime?
   lastUsedAt        DateTime?
   cooldownUntil     DateTime?
   deletedAt         DateTime?

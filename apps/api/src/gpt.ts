@@ -1,19 +1,21 @@
 export const GPT_MODEL_PRESETS = [
   {
-    name: 'gpt-4o-mini',
-    displayName: 'GPT-4o mini',
+    name: 'gpt-5.5',
+    displayName: 'GPT-5.5',
     vendor: 'OpenAI',
-    contextLength: 128000,
-    inputPricePerM: 0.15,
-    outputPricePerM: 0.6,
+    contextLength: 1000000,
+    maxOutputLength: 128000,
+    inputPricePerM: 5,
+    outputPricePerM: 30,
   },
   {
-    name: 'gpt-4o',
-    displayName: 'GPT-4o',
+    name: 'gpt-5.4',
+    displayName: 'GPT-5.4',
     vendor: 'OpenAI',
-    contextLength: 128000,
+    contextLength: 1000000,
+    maxOutputLength: 128000,
     inputPricePerM: 2.5,
-    outputPricePerM: 10,
+    outputPricePerM: 15,
   },
 ];
 

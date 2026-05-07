@@ -9,9 +9,9 @@
     "lint": "pnpm --recursive lint",
     "api:dev": "pnpm --filter @gateway/api dev",
     "web:dev": "pnpm --filter @gateway/web dev",
-    "prisma:generate": "pnpm --filter @gateway/api prisma generate",
-    "prisma:migrate": "pnpm --filter @gateway/api prisma migrate dev",
-    "prisma:push": "pnpm --filter @gateway/api prisma db push"
+    "prisma:generate": "node tools/run-prisma.mjs generate",
+    "prisma:migrate": "node tools/run-prisma.mjs migrate dev",
+    "prisma:push": "node tools/run-prisma.mjs db push"
   },
   "devDependencies": {
     "typescript": "^5.8.3"

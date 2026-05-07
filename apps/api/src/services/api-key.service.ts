@@ -95,12 +95,18 @@ export class ApiKeyService {
   }
 
   async remove(userId: string, id: string) {
-    await this.ensureOwner(userId, id);
-    await this.prisma.apiKey.update({ where: { id }, data: { status: 'DELETED' } });
-    await this.prisma.auditLog.create({
-      data: { actorId: userId, action: 'api_key.delete', target: id },
+    const key = await this.ensureOwner(userId, id);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.usageLog.updateMany({
+        where: { apiKeyId: id },
+        data: { apiKeyId: null },
+      });
+      await tx.apiKey.delete({ where: { id } });
     });
-    return { ok: true };
+    await this.prisma.auditLog.create({
+      data: { actorId: userId, action: 'api_key.delete', target: id, metadata: { keyPreview: key.keyPreview, name: key.name } },
+    });
+    return { ok: true, deletedId: id };
   }
 
   async getConfig(userId: string, id: string) {
@@ -153,7 +159,10 @@ export class ApiKeyService {
 
   async convertCcswitch(userId: string, id: string, config: any) {
     const key = await this.ensureOwner(userId, id);
-    const secret = key.secretCipher ? decryptSecret(key.secretCipher, this.config.get<string>('JWT_SECRET') ?? 'dev-secret') : key.keyPreview;
+    if (!key.secretCipher) {
+      throw new BadRequestException('完整 API Key 不可用，请先重新生成后再导出 CCS 配置');
+    }
+    const secret = decryptSecret(key.secretCipher, this.config.get<string>('JWT_SECRET') ?? 'dev-secret');
     const parsed = typeof config === 'string' ? JSON.parse(config) : config;
     const baseUrl = this.config.get<string>('DEFAULT_BASE_URL') ?? 'http://127.0.0.1:4000/v1';
     const converted = JSON.parse(JSON.stringify(parsed ?? {}));
@@ -175,7 +184,7 @@ export class ApiKeyService {
       baseUrl,
       keyPreview: key.keyPreview,
       config: converted,
-      note: key.secretCipher ? '已使用加密保存的完整 API Key 生成配置。' : '旧 Key 没有加密存档；请重新生成后再导出完整配置。',
+      note: '已使用加密保存的完整 API Key 生成配置。',
     };
   }
 

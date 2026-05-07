@@ -239,7 +239,14 @@ export class AdminController {
 
   @Post('users/:id/wallet/adjust')
   async adjustWallet(@Req() req: any, @Param('id') id: string, @Body() body: any) {
-    const amount = new Prisma.Decimal(body.amount);
+    if (!id) throw new BadRequestException('userId is required');
+    let amount: Prisma.Decimal;
+    try {
+      amount = new Prisma.Decimal(body.amount);
+    } catch {
+      throw new BadRequestException('amount must be a valid number');
+    }
+    if (!amount.isFinite() || amount.eq(0)) throw new BadRequestException('amount must not be zero');
     const result = await this.prisma.$transaction(async (tx) => {
       const user = await tx.user.update({ where: { id }, data: { balance: { increment: amount } } });
       const txRecord = await tx.walletTransaction.create({
@@ -302,6 +309,9 @@ export class AdminController {
 
   @Patch('models/:id/channels')
   async bindModelChannel(@Param('id') modelId: string, @Body() body: any) {
+    if (!modelId) throw new BadRequestException('modelId is required');
+    if (!body.channelId) throw new BadRequestException('channelId is required');
+    if (!body.upstreamModelName?.trim()) throw new BadRequestException('upstreamModelName is required');
     return this.prisma.modelChannelBinding.upsert({
       where: { modelId_channelId: { modelId, channelId: body.channelId } },
       create: {
@@ -329,12 +339,15 @@ export class AdminController {
 
   @Post('channels')
   createChannel(@Body() body: any) {
+    if (!body.name?.trim()) throw new BadRequestException('name is required');
+    if (!body.baseUrl?.trim()) throw new BadRequestException('baseUrl is required');
+    if (!body.apiKey?.trim()) throw new BadRequestException('apiKey is required');
     return this.prisma.channel.create({
       data: {
-        name: body.name,
+        name: body.name.trim(),
         type: body.type ?? 'OPENAI_COMPATIBLE',
-        baseUrl: body.baseUrl,
-        apiKeyCipher: encryptSecret(body.apiKey, this.config.get<string>('JWT_SECRET') ?? 'dev-secret'),
+        baseUrl: body.baseUrl.trim(),
+        apiKeyCipher: encryptSecret(body.apiKey.trim(), this.encryptionSecret()),
         enabled: body.enabled ?? true,
         priority: body.priority ?? 100,
         rpmLimit: body.rpmLimit,
@@ -350,7 +363,7 @@ export class AdminController {
   @Patch('channels/:id')
   updateChannel(@Param('id') id: string, @Body() body: any) {
     const data = { ...body };
-    if (body.apiKey) data.apiKeyCipher = encryptSecret(body.apiKey, this.config.get<string>('JWT_SECRET') ?? 'dev-secret');
+    if (body.apiKey) data.apiKeyCipher = encryptSecret(body.apiKey, this.encryptionSecret());
     delete data.apiKey;
     return this.prisma.channel.update({ where: { id }, data });
   }
@@ -368,7 +381,7 @@ export class AdminController {
     const started = Date.now();
     const response = await fetch(`${channel.baseUrl.replace(/\/+$/, '')}/v1/models`, {
       headers: {
-        authorization: `Bearer ${decryptSecret(channel.apiKeyCipher, this.config.get<string>('JWT_SECRET') ?? 'dev-secret')}`,
+        authorization: `Bearer ${decryptSecret(channel.apiKeyCipher, this.encryptionSecret())}`,
       },
       signal: AbortSignal.timeout(15000),
     }).catch((error) => ({ ok: false, status: 0, statusText: error.message }));
@@ -409,8 +422,14 @@ export class AdminController {
           status: true,
           failCount: true,
           lastError: true,
+          lastFailedAt: true,
           lastUsedAt: true,
           cooldownUntil: true,
+          priority: true,
+          weight: true,
+          dailyTokenLimit: true,
+          dailyTokenUsed: true,
+          dailyTokenResetAt: true,
           channel: { select: { id: true, name: true, enabled: true } },
         },
         orderBy: [{ status: 'asc' }, { updatedAt: 'desc' }],
@@ -455,9 +474,13 @@ export class AdminController {
       return { ok: true, action, count: ids.length, results };
     }
     if (action === 'enable' || action === 'disable' || action === 'delete') {
-      const status = action === 'enable' ? 'ACTIVE' : action === 'disable' ? 'DISABLED' : 'DELETED';
       const results: any[] = [];
-      for (const id of ids) results.push(await this.upstreamKeys.setStatus(req.user.id, id, status));
+      if (action === 'delete') {
+        for (const id of ids) results.push(await this.upstreamKeys.remove(req.user.id, id));
+      } else {
+        const status = action === 'enable' ? 'ACTIVE' : 'DISABLED';
+        for (const id of ids) results.push(await this.upstreamKeys.setStatus(req.user.id, id, status));
+      }
       await this.audit(req.user.id, `upstream_key.bulk.${action}`, 'upstream-keys', { ids, count: ids.length });
       return { ok: true, action, count: results.length };
     }
@@ -504,7 +527,7 @@ export class AdminController {
 
   @Delete('upstream-keys/:id')
   deleteUpstreamKey(@Req() req: any, @Param('id') id: string) {
-    return this.upstreamKeys.setStatus(req.user.id, id, 'DELETED');
+    return this.upstreamKeys.remove(req.user.id, id);
   }
 
   @Get('statistics/profit')
@@ -580,6 +603,10 @@ export class AdminController {
 
   private audit(actorId: string, action: string, target?: string, metadata?: any) {
     return this.prisma.auditLog.create({ data: { actorId, action, target, metadata } });
+  }
+
+  private encryptionSecret() {
+    return this.config.get<string>('SECRET_ENCRYPTION_KEY') ?? this.config.get<string>('JWT_SECRET') ?? 'dev-encryption-secret';
   }
 }
 

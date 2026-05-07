@@ -714,21 +714,31 @@ function KeyConfigDialog({ apiKey, onClose }: { apiKey: any; onClose: () => void
   const baseUrl = config.data?.baseUrl ?? 'http://127.0.0.1:4000/v1';
   const models = config.data?.models ?? [];
   const model = pickStableDefaultModel(models);
-  const credential = config.data?.secret ?? apiKey.keyPreview;
-  const hasFullSecret = Boolean(config.data?.secret || apiKey.hasFullSecret);
+  const fallbackSecret = apiKey.hasFullSecret && !isMaskedSecret(apiKey.keyPreview) ? apiKey.keyPreview : '';
+  const credential = config.data?.secret ?? fallbackSecret;
+  const displayCredential = credential || apiKey.keyPreview;
+  const hasUsableSecret = Boolean(credential);
   const rootUrl = baseUrl.replace(/\/v1\/?$/, '');
-  const snippets = buildKeySnippets(tool, os, rootUrl, baseUrl, credential, model);
+  const snippets = buildKeySnippets(tool, os, rootUrl, baseUrl, displayCredential, model);
 
   async function convert() {
-    const result = await api(`/api/api-keys/${apiKey.id}/ccswitch/convert`, {
-      method: 'POST',
-      body: JSON.stringify({ config: ccsInput }),
-    });
-    setCcsResult(JSON.stringify(result.config, null, 2));
+    if (!hasUsableSecret) {
+      showToast('完整 API Key 不可用', 'info', '请重新生成后立即导入 CCS。');
+      return;
+    }
+    try {
+      const result = await api(`/api/api-keys/${apiKey.id}/ccswitch/convert`, {
+        method: 'POST',
+        body: JSON.stringify({ config: ccsInput }),
+      });
+      setCcsResult(JSON.stringify(result.config, null, 2));
+    } catch (error: any) {
+      showToast('CCS 配置转换失败', 'error', error?.message ?? '请重新生成 API Key 后再试。');
+    }
   }
 
   function openCcs() {
-    if (!hasFullSecret) {
+    if (!hasUsableSecret) {
       showToast('完整 API Key 不可用', 'info', '请重新生成后立即导入 CCS。');
       return;
     }
@@ -747,22 +757,22 @@ function KeyConfigDialog({ apiKey, onClose }: { apiKey: any; onClose: () => void
         </div>
         <div className="max-h-[calc(92vh-86px)] overflow-y-auto px-6 py-4">
           <div className="mb-4 flex flex-wrap items-center gap-3">
-            <button className="btn btn-primary" onClick={openCcs}>导入到 CCS</button>
-            {!hasFullSecret && <span className="text-sm text-[var(--warning)]">历史 Key 只显示脱敏值；如需一键导入完整 Key，请重新生成后立即导入。</span>}
+            <button className="btn btn-primary" onClick={openCcs} disabled={!hasUsableSecret}>导入到 CCS</button>
+            {!hasUsableSecret && <span className="text-sm text-[var(--warning)]">历史 Key 只显示脱敏值；如需一键导入完整 Key，请重新生成后立即导入。</span>}
           </div>
 
           <div className="mb-5 grid gap-4 md:grid-cols-2">
             <ClientConfigCard
               title="Codex CLI 客户端配置"
               text={`Base URL: ${baseUrl}
-API Key: ${credential}
+API Key: ${displayCredential}
 Model: ${model}
 Compatible APIs: /v1/responses, /v1/chat/completions`}
             />
             <ClientConfigCard
               title="IDE 内 Codex 插件配置"
               text={`API Base / Base URL: ${baseUrl}
-API Key / Token: ${credential}
+API Key / Token: ${displayCredential}
 Model: ${model}
 Chat Endpoint: /v1/chat/completions
 Responses Endpoint: /v1/responses`}
@@ -801,7 +811,7 @@ Responses Endpoint: /v1/responses`}
             <div className="mb-2 font-bold">CCSwitch 配置转换</div>
             <p className="mb-3 text-sm text-[#667085]">可粘贴 CC Switch / CCS 现有 provider 配置，系统会替换 Base URL 和 Key 字段。</p>
             <textarea className="input min-h-32 border-[#d1d5db] bg-white font-mono text-xs text-[#111827]" value={ccsInput} onChange={(event) => setCcsInput(event.target.value)} />
-            <button className="btn mt-2" onClick={convert}>转换</button>
+            <button className="btn mt-2" onClick={convert} disabled={!hasUsableSecret}>转换</button>
             {ccsResult && <textarea className="input mt-2 min-h-32 border-[#d1d5db] bg-white font-mono text-xs text-[#111827]" readOnly value={ccsResult} />}
           </div>
         </div>
@@ -811,6 +821,10 @@ Responses Endpoint: /v1/responses`}
       </div>
     </div>
   );
+}
+
+function isMaskedSecret(value: string) {
+  return value.includes('****');
 }
 
 function ClientConfigCard({ title, text }: { title: string; text: string }) {
@@ -1609,7 +1623,7 @@ function AdminUserDetail({ userId, detail, onClose, onToggleKey }: { userId: str
 }
 
 function AdminForms({ mode = 'all', refresh, users, models, channels }: { mode?: 'all' | 'models' | 'upstream' | 'wallet'; refresh: () => void; users: any[]; models: any[]; channels: any[] }) {
-  const [model, setModel] = useState({ name: 'gpt-4o-mini', displayName: 'GPT-4o mini', vendor: 'OpenAI-Compatible', inputPricePerM: '0.15', outputPricePerM: '0.6' });
+  const [model, setModel] = useState({ name: 'gpt-5.5', displayName: 'GPT-5.5', vendor: 'OpenAI-Compatible', inputPricePerM: '5', outputPricePerM: '30' });
   const [channel, setChannel] = useState({ name: 'OpenAI Compatible', baseUrl: 'https://api.openai.com', apiKey: '', priority: '100' });
   const [upstreamKey, setUpstreamKey] = useState({ channelId: '', name: 'OpenAI Key', apiKey: '', dailyTokenLimit: '' });
   const [bind, setBind] = useState({ modelId: '', channelId: '', upstreamModelName: '' });
@@ -1790,11 +1804,27 @@ function SecretBox({ secret }: { secret: string }) {
 }
 
 function MiniForm({ title, children, onSubmit }: any) {
+  const [submitting, setSubmitting] = useState(false);
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      await onSubmit();
+      showToast(`${title}已保存`, 'success');
+    } catch (error: any) {
+      showToast(`${title}失败`, 'error', error?.message ?? '请求失败');
+    } finally {
+      setSubmitting(false);
+    }
+  }
   return (
-    <form className="panel p-3" onSubmit={(event) => { event.preventDefault(); onSubmit(); }}>
+    <form className="panel p-3" onSubmit={handleSubmit}>
       <div className="mb-3 text-sm font-bold">{title}</div>
       <div className="grid gap-2">{children}</div>
-      <button className="btn btn-primary mt-3 w-full" type="submit">保存</button>
+      <button className="btn btn-primary mt-3 w-full" type="submit" disabled={submitting}>
+        {submitting ? '保存中...' : '保存'}
+      </button>
     </form>
   );
 }
@@ -1888,7 +1918,7 @@ function downloadJson(data: any, filename: string) {
 
 function pickStableDefaultModel(models: any[] = []) {
   const names = models.map((model) => model.name);
-  return ['gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini', 'gpt-4.1'].find((name) => names.includes(name)) ?? names.find((name) => /^gpt[-\w.]*$/i.test(name)) ?? 'gpt-4o-mini';
+  return ['gpt-5.5', 'gpt-5.4', 'gpt-5.4-mini', 'gpt-5.4-nano'].find((name) => names.includes(name)) ?? names.find((name) => /^gpt[-\w.]*$/i.test(name)) ?? 'gpt-5.5';
 }
 
 function buildKeySnippets(tool: string, os: string, rootUrl: string, baseUrl: string, apiKey: string, model: string) {
@@ -1903,8 +1933,8 @@ network_access = "enabled"
 
 [model_providers.loucer-api]
 name = "loucer-api"
-base_url = "${rootUrl}"
-wire_api = "chat"
+base_url = "${baseUrl}"
+wire_api = "responses"
 requires_openai_auth = true`;
   const codexAuth = JSON.stringify({ OPENAI_API_KEY: apiKey }, null, 2);
   const websocketConfig = `provider = "loucer-api"
@@ -1941,10 +1971,10 @@ transport = "websocket"`;
 }
 
 function buildCcSwitchLink(baseUrl: string, apiKey: string, model: string, app: 'codex' | 'claude' | 'gemini' = 'codex') {
-  const endpoint = baseUrl.replace(/\/v1\/?$/, '').replace(/\/+$/, '');
+  const endpoint = baseUrl.replace(/\/+$/, '');
   const usageScript = `({
     request: {
-      url: "{{baseUrl}}/v1/models",
+      url: "${endpoint}/models",
       method: "GET",
       headers: { "Authorization": "Bearer {{apiKey}}" }
     },
